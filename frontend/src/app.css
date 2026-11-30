@@ -4801,7 +4801,9 @@ a.link-more {
 	}
 
 	.bar-lang {
-		display: block;
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		flex: none;
 	}
 
@@ -4813,6 +4815,24 @@ a.link-more {
 		background: var(--panel);
 		color: var(--text);
 		font-size: 13px;
+	}
+
+	/* Déconnexion : le pied de la barre latérale n'existe plus ici. */
+	.bar-logout {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		flex: none;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--panel);
+		color: var(--muted);
+	}
+
+	.bar-logout:hover {
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 
 	/* Le reste de la barre latérale — catégories, administration, compte, pied —
@@ -4911,4 +4931,23 @@ a.link-more {
 .browse-link:hover {
 	border-color: var(--accent);
 	color: var(--accent);
+}
+
+/* Déconnexion au bas de la page du compte : discrète, mais toujours là — le
+   pied de la barre latérale n'existe pas sur téléphone. */
+.account-signout {
+	margin: 26px 0 0;
+	font-size: 14px;
+}
+
+.account-signout .btn-plain {
+	padding: 10px 16px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+}
+
+.account-signout .btn-plain:hover {
+	border-color: var(--danger);
+	color: var(--danger);
 }

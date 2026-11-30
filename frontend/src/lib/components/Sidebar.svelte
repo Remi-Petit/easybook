@@ -4,7 +4,7 @@
 	import { onMount, tick } from 'svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { childFolders, folderUrl, matchesWords } from '$lib/catalog';
-	import { call, displayName, type Session } from '$lib/auth';
+	import { displayName, logout, type Session } from '$lib/auth';
 	import { library } from '$lib/library.svelte';
 	import { LOCALES, chooseLocale, formatNumber, locale, t } from '$lib/i18n/state.svelte';
 	import { rememberAdminOpen } from '$lib/nav-prefs';
@@ -45,11 +45,6 @@
 	const user = $derived(session?.user ?? null);
 	// Sans comptes (`auth.enabled: false`), l'administration reste ouverte à tous.
 	const isAdmin = $derived(!session?.enabled || user?.role === 'admin');
-
-	async function signOut() {
-		await call('POST', '/api/auth/logout');
-		location.assign('/login');
-	}
 
 	/**
 	 * Les pages d'administration se plient : elles ne servent pas à tous les
@@ -93,7 +88,8 @@
 		</div>
 
 		<!-- Écrans étroits : la barre latérale n'est plus qu'un bandeau, la
-		     langue reste accessible ici (le reste vit dans les onglets du bas). -->
+		     langue et la déconnexion restent accessibles ici (le reste vit dans
+		     les onglets du bas). -->
 		<div class="bar-lang">
 			<select
 				id="easybook-locale-bar"
@@ -106,6 +102,32 @@
 					<option value={entry.code}>{entry.name}</option>
 				{/each}
 			</select>
+
+			{#if user}
+				<button
+					type="button"
+					class="bar-logout"
+					onclick={logout}
+					aria-label={t('nav.logout')}
+					title={t('nav.logout')}
+				>
+					<svg
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+						<path d="M16 17l5-5-5-5" />
+						<path d="M21 12H9" />
+					</svg>
+				</button>
+			{/if}
 		</div>
 	</div>
 
@@ -406,7 +428,7 @@
 					<button
 						type="button"
 						class="sign-out"
-						onclick={signOut}
+						onclick={logout}
 						aria-label={t('nav.logout')}
 						title={t('nav.logout')}
 					>

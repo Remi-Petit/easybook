@@ -7,6 +7,7 @@
 		call,
 		displayName,
 		errorKey,
+		logout,
 		oidcLinkUrl,
 		type BookProgress,
 		type ReadingHistory,
@@ -578,5 +579,11 @@
 
 			</div>
 		</div>
+
+				<!-- Le pied de la barre latérale porte la déconnexion sur grand écran ;
+				     ici, elle a sa place au bas de la page du compte. -->
+				<p class="account-signout">
+					<button type="button" class="btn-plain" onclick={logout}>{t('nav.logout')}</button>
+				</p>
 	{/if}
 </div>
