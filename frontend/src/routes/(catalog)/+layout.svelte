@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Sidebar from '$lib/components/Sidebar.svelte';
+	import BottomNav from '$lib/components/BottomNav.svelte';
 	import PasswordPrompt from '$lib/components/PasswordPrompt.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import OfflineNotice from '$lib/components/OfflineNotice.svelte';
@@ -14,6 +15,9 @@
 		{@render children()}
 	</main>
 </div>
+
+<!-- Écrans étroits : les destinations passent sous le pouce, en bas. -->
+<BottomNav />
 
 <PasswordPrompt />
 

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { onMount, tick } from 'svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -52,15 +51,15 @@
 		location.assign('/login');
 	}
 
-	/** Menu ouvert (écrans étroits : la barre latérale devient un bandeau + un menu). */
-	let open = $state(false);
-
 	/**
 	 * Les pages d'administration se plient : elles ne servent pas à tous les
 	 * visiteurs. Tant qu'aucun choix n'est fait (pas de cookie), l'écran décide :
 	 * dépliées sur un grand écran, repliées en dessous. Un clic fixe le choix.
+	 *
+	 * Même seuil que la barre d'onglets : sur téléphone et tablette (≤ 1024 px),
+	 * l'administration est une **page** de la barre du bas, pas un accordéon.
 	 */
-	const WIDE = '(min-width: 901px)';
+	const WIDE = '(min-width: 1025px)';
 	let adminChoice = $state<boolean | null>(page.data.adminOpen);
 	let wide = $state(browser ? window.matchMedia(WIDE).matches : true);
 	const adminOpen = $derived(adminChoice ?? wide);
@@ -79,8 +78,6 @@
 		rememberAdminOpen(next);
 	}
 
-	afterNavigate(() => (open = false));
-
 	/** Une catégorie reste active sur ses sous-dossiers (`/folder/A/B`). */
 	function active(href: string): boolean {
 		const target = decodeURIComponent(href);
@@ -88,31 +85,28 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
-
-<aside class="sidebar" data-open={open}>
+<aside class="sidebar">
 	<div class="sidebar-bar">
 		<div class="brand">
 			<a class="mark" href="/">easybook</a>
 			<span class="tagline">{t('brand.tagline')}</span>
 		</div>
 
-		<button
-			type="button"
-			class="menu-btn"
-			aria-expanded={open}
-			aria-controls="sidebar-panel"
-			aria-label={t('nav.menu')}
-			onclick={() => (open = !open)}
-		>
-			<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-				{#if open}
-					<path d="M4 4l10 10M14 4L4 14" />
-				{:else}
-					<path d="M3 5h12M3 9h12M3 13h12" />
-				{/if}
-			</svg>
-		</button>
+		<!-- Écrans étroits : la barre latérale n'est plus qu'un bandeau, la
+		     langue reste accessible ici (le reste vit dans les onglets du bas). -->
+		<div class="bar-lang">
+			<select
+				id="easybook-locale-bar"
+				value={locale()}
+				title={t('language.choose')}
+				aria-label={t('language.label')}
+				onchange={(event) => chooseLocale(event.currentTarget.value)}
+			>
+				{#each LOCALES as entry (entry.code)}
+					<option value={entry.code}>{entry.name}</option>
+				{/each}
+			</select>
+		</div>
 	</div>
 
 	<div class="sidebar-panel" id="sidebar-panel">

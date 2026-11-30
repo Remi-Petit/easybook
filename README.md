@@ -15,7 +15,7 @@ surveille, une interface SvelteKit pour lire ce qu'il contient.
 
 ## Aperçus
 
-<img src="docs/screenshots/catalogue.png" width="100%" alt="Page d'accueil : catégories et nombre de livres dans la barre latérale, recherche, rail « Poursuivre la lecture »">
+<img src="docs/screenshots/catalogue.png" width="100%" alt="Page Bibliothèque : catégories et nombre de livres, recherche, filtres ; la barre latérale porte les mêmes destinations sur grand écran">
 
 | | |
 |---|---|
@@ -58,8 +58,9 @@ surveille, une interface SvelteKit pour lire ce qu'il contient.
 - `books/` peut contenir les livres à sa racine **et** dans des sous-dossiers,
   sur n'importe quelle profondeur.
 - **Un dossier de premier niveau est une catégorie** (`books/mangas`,
-  `books/électronique`…). La barre latérale les liste sous « Bibliothèque »,
-  avec le nombre de livres de chacune ; cliquer ouvre la catégorie
+  `books/électronique`…). La page **Bibliothèque** (`/library`) les liste, avec
+  le nombre de livres de chacune — la barre latérale sur grand écran, l'onglet du
+  bas sur téléphone et tablette ; cliquer ouvre la catégorie
   (`/folder/<catégorie>`), avec un fil d'Ariane.
 - **Un sous-dossier s'affiche comme une série** : la couverture de son **premier
   livre direct**, son nom, et son nombre de livres — à **tous les niveaux**. Un
@@ -67,13 +68,25 @@ surveille, une interface SvelteKit pour lire ce qu'il contient.
   au-dessus (une histoire bonus mise à part ne devient pas la couverture de la
   série) ; si la série n'a aucun livre à elle, on descend dans sa première
   sous-série, récursivement. La tuile se clique pour l'ouvrir.
-- La **page d'accueil** montre la totalité des livres, toutes catégories
-  confondues (avec la recherche). Le lecteur s'ouvre en plein écran, et son lien
-  de retour ramène au dossier du livre.
+- La **page d'accueil** garde le fil du moment : la poursuite de lecture et les
+  nouveautés catégorie par catégorie. Le catalogue complet — toutes catégories
+  confondues, avec la recherche — vit sur la page **Bibliothèque** (`/library`).
+  Le lecteur s'ouvre en plein écran, et son lien de retour ramène au dossier du
+  livre.
 - Le lecteur se commande au clavier et retient ses **réglages de lecture**
   (sens, mode, mise en page, échelle) d'un livre à l'autre : voir
   [Le lecteur](#le-lecteur). Un lien du livre reste un lien — suivre une note ne
   tourne pas la page.
+
+## Navigation
+
+- **Grand écran (≥ 1025 px)** : une barre latérale à gauche — accueil,
+  catégories, hors ligne, administration repliable, puis langue, compte et
+  version.
+- **Téléphone et tablette (≤ 1024 px)** : la barre du bas porte les quatre
+  destinations — **Accueil**, **Bibliothèque**, **Administration** (si le compte
+  y a droit) et **Mon compte** — et le bandeau du haut garde la marque et la
+  langue. Plus de menu à ouvrir : tout est sous le pouce.
 
 ## Le lecteur
 
@@ -160,7 +173,8 @@ ou `bun run build` pour l'essayer.
 ## Langues
 
 L'interface parle **français, anglais, allemand, espagnol, italien et
-portugais** ; la langue se choisit dans le pied de la barre latérale.
+portugais** ; la langue se choisit dans le pied de la barre latérale — dans le
+bandeau du haut sur téléphone et tablette.
 
 - Le choix est retenu dans le cookie `easybook_locale` : le serveur le relit à
   chaque requête (`hooks.server.ts`), donc la page arrive **déjà traduite** —
@@ -191,8 +205,8 @@ Un fichier qui commence par `%PDF` est ouvert comme un **PDF**, quelle que soit
 son extension : des `.cbr` téléchargés sont parfois des PDF. L'extension reste
 la règle quand elle est tenable — un fichier au contenu inconnu est signalé
 comme anomalie, avec la raison. La page *Administration → Anomalies* les
-rassemble (formats illisibles, doublons de nom, de titre ou de contenu), et la
-barre latérale en affiche le nombre en pastille.
+rassemble (formats illisibles, doublons de nom, de titre ou de contenu) ; la
+barre latérale en affiche le nombre en pastille sur grand écran.
 
 Chaque carte annonce **le nombre de pages** (`N pages`) sous le livre. Pour un
 EPUB, c'est le nombre de **chapitres** : son texte se recompose à l'écran, il

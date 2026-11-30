@@ -4739,3 +4739,176 @@ a.link-more {
 		padding-block: 2px;
 	}
 }
+
+/* ── Téléphone et tablette : la navigation passe sous le pouce ───────────── */
+
+/* La barre d'onglets n'existe que sur écran étroit : au-delà, les destinations
+   sont déjà dans la barre latérale. */
+.bottom-nav {
+	display: none;
+}
+
+/* Le sélecteur de langue du bandeau ne sert qu'aux écrans étroits (sur grand
+   écran, il vit dans le pied de la barre latérale). */
+.bar-lang {
+	display: none;
+}
+
+@media (max-width: 1024px) {
+	/* Une seule colonne : plus de barre latérale à gauche, un bandeau en haut
+	   (marque + langue) et les onglets en bas, comme une application. */
+	.shell {
+		grid-template-columns: minmax(0, 1fr);
+		/* Les deux rangées gardent leur hauteur naturelle : sinon la grille se
+		   partage la hauteur de l'écran et le bandeau pousse le contenu. */
+		align-content: start;
+	}
+
+	.sidebar {
+		--bar-h: 56px;
+		z-index: 20;
+		display: block;
+		height: auto;
+		padding: 0;
+		overflow: visible;
+		border-right: 0;
+		background: none;
+		/* Sans ça, la rangée de la grille s'étire avec la hauteur de l'écran et
+		   le bandeau pousse le contenu de la page vers le bas. */
+		align-self: start;
+	}
+
+	.sidebar-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		height: calc(var(--bar-h) + env(safe-area-inset-top, 0px));
+		padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0
+			max(16px, env(safe-area-inset-left, 0px));
+		border-bottom: 1px solid var(--line);
+		background: rgba(16, 16, 21, 0.82);
+		-webkit-backdrop-filter: blur(14px);
+		backdrop-filter: blur(14px);
+	}
+
+	.brand {
+		flex-direction: row;
+		align-items: baseline;
+		gap: 10px;
+		padding: 0;
+		min-width: 0;
+	}
+
+	.bar-lang {
+		display: block;
+		flex: none;
+	}
+
+	.bar-lang select {
+		max-width: 132px;
+		padding: 8px 10px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--panel);
+		color: var(--text);
+		font-size: 13px;
+	}
+
+	/* Le reste de la barre latérale — catégories, administration, compte, pied —
+	   vit désormais dans les pages (`/library`, `/admin`, `/account`) et dans
+	   les onglets du bas. */
+	.sidebar-panel {
+		display: none;
+	}
+
+	/* Les onglets : fixes, sous le pouce, au-dessus de la zone sûre de l'écran. */
+	.bottom-nav {
+		position: fixed;
+		z-index: 30;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		display: flex;
+		padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
+			max(8px, env(safe-area-inset-left, 0px));
+		border-top: 1px solid var(--line);
+		background: rgba(16, 16, 21, 0.92);
+		-webkit-backdrop-filter: blur(14px);
+		backdrop-filter: blur(14px);
+	}
+
+	.bottom-tab {
+		display: flex;
+		flex: 1 1 0;
+		/* Un libellé long (ou un texte agrandi) se coupe par des points de
+		   suspension au lieu d'élargir la barre et de la faire déborder. */
+		min-width: 0;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 3px;
+		min-height: 54px;
+		padding: 7px 4px 8px;
+		color: var(--muted);
+		font-size: 11px;
+		line-height: 1.2;
+		text-align: center;
+	}
+
+	.bottom-tab span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.bottom-tab[aria-current='page'] {
+		color: var(--accent);
+	}
+
+	/* La dernière carte de la page ne passe pas sous les onglets. */
+	.page {
+		padding-bottom: calc(54px + 32px + env(safe-area-inset-bottom, 0px));
+	}
+
+	.offline-link {
+		display: inline-flex;
+	}
+}
+
+/* « Parcourir la bibliothèque », au bas de l'accueil. */
+.browse {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 28px 0 0;
+}
+
+/* Hors ligne : un onglet n'y mène pas sur téléphone, la pastille prend le relais
+   (sur grand écran, la barre latérale le propose déjà). */
+.offline-link {
+	display: none;
+}
+
+.browse-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 16px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--panel);
+	color: var(--text);
+	font-size: 14px;
+}
+
+.browse-link::after {
+	content: '→';
+	color: var(--accent);
+}
+
+.browse-link:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
