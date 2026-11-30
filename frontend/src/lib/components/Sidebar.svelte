@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { onMount, tick } from 'svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { childFolders, folderUrl, matchesWords } from '$lib/catalog';
-	import { call, displayName, type Session } from '$lib/auth';
+	import { displayName, logout, type Session } from '$lib/auth';
 	import { library } from '$lib/library.svelte';
 	import { LOCALES, chooseLocale, formatNumber, locale, t } from '$lib/i18n/state.svelte';
 	import { rememberAdminOpen } from '$lib/nav-prefs';
@@ -47,20 +46,15 @@
 	// Sans comptes (`auth.enabled: false`), l'administration reste ouverte à tous.
 	const isAdmin = $derived(!session?.enabled || user?.role === 'admin');
 
-	async function signOut() {
-		await call('POST', '/api/auth/logout');
-		location.assign('/login');
-	}
-
-	/** Menu ouvert (écrans étroits : la barre latérale devient un bandeau + un menu). */
-	let open = $state(false);
-
 	/**
 	 * Les pages d'administration se plient : elles ne servent pas à tous les
 	 * visiteurs. Tant qu'aucun choix n'est fait (pas de cookie), l'écran décide :
 	 * dépliées sur un grand écran, repliées en dessous. Un clic fixe le choix.
+	 *
+	 * Même seuil que la barre d'onglets : sur téléphone et tablette (≤ 1024 px),
+	 * l'administration est une **page** de la barre du bas, pas un accordéon.
 	 */
-	const WIDE = '(min-width: 901px)';
+	const WIDE = '(min-width: 1025px)';
 	let adminChoice = $state<boolean | null>(page.data.adminOpen);
 	let wide = $state(browser ? window.matchMedia(WIDE).matches : true);
 	const adminOpen = $derived(adminChoice ?? wide);
@@ -79,8 +73,6 @@
 		rememberAdminOpen(next);
 	}
 
-	afterNavigate(() => (open = false));
-
 	/** Une catégorie reste active sur ses sous-dossiers (`/folder/A/B`). */
 	function active(href: string): boolean {
 		const target = decodeURIComponent(href);
@@ -88,31 +80,55 @@
 	}
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
-
-<aside class="sidebar" data-open={open}>
+<aside class="sidebar">
 	<div class="sidebar-bar">
 		<div class="brand">
 			<a class="mark" href="/">easybook</a>
 			<span class="tagline">{t('brand.tagline')}</span>
 		</div>
 
-		<button
-			type="button"
-			class="menu-btn"
-			aria-expanded={open}
-			aria-controls="sidebar-panel"
-			aria-label={t('nav.menu')}
-			onclick={() => (open = !open)}
-		>
-			<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-				{#if open}
-					<path d="M4 4l10 10M14 4L4 14" />
-				{:else}
-					<path d="M3 5h12M3 9h12M3 13h12" />
-				{/if}
-			</svg>
-		</button>
+		<!-- Écrans étroits : la barre latérale n'est plus qu'un bandeau, la
+		     langue et la déconnexion restent accessibles ici (le reste vit dans
+		     les onglets du bas). -->
+		<div class="bar-lang">
+			<select
+				id="easybook-locale-bar"
+				value={locale()}
+				title={t('language.choose')}
+				aria-label={t('language.label')}
+				onchange={(event) => chooseLocale(event.currentTarget.value)}
+			>
+				{#each LOCALES as entry (entry.code)}
+					<option value={entry.code}>{entry.name}</option>
+				{/each}
+			</select>
+
+			{#if user}
+				<button
+					type="button"
+					class="bar-logout"
+					onclick={logout}
+					aria-label={t('nav.logout')}
+					title={t('nav.logout')}
+				>
+					<svg
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.8"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+						<path d="M16 17l5-5-5-5" />
+						<path d="M21 12H9" />
+					</svg>
+				</button>
+			{/if}
+		</div>
 	</div>
 
 	<div class="sidebar-panel" id="sidebar-panel">
@@ -412,7 +428,7 @@
 					<button
 						type="button"
 						class="sign-out"
-						onclick={signOut}
+						onclick={logout}
 						aria-label={t('nav.logout')}
 						title={t('nav.logout')}
 					>

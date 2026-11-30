@@ -77,7 +77,8 @@
 		"one": "{count} book",
 		"other": "{count} books"
 	},
-	"home.title": "My library",
+	"home.title": "Home",
+	"home.browse": "Browse the library",
 	"home.in": "in",
 	"home.live": "live",
 	"home.continue": "Continue reading",
