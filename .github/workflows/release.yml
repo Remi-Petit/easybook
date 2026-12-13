@@ -4,6 +4,10 @@ name: Release
 # ne correspond pas **exactement** à `backend/Cargo.toml` et
 # `frontend/package.json` : les numéros de version ne peuvent pas dériver.
 #
+# Le job `gate` refuse de publier un commit dont `ci.yml` ou `security.yml` n'est
+# pas vert : pousser le tag pendant que la CI tourne l'attend, et un run rouge
+# arrête la release au lieu de publier un état non validé.
+#
 #   node scripts/bump-version.mjs 0.2.0
 #   git add -A && git commit -m "Release 0.2.0"
 #   git tag v0.2.0 && git push origin v0.2.0
@@ -20,11 +24,70 @@ on:
 permissions:
   contents: write # créer la release GitHub
   packages: write # pousser l'image sur GHCR
+  actions: read # lire et attendre la CI du commit tagué
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Un tag ne doit pas pouvoir publier un commit que la CI n'a pas validé.
+  #
+  # Le tag est en général poussé juste après celui de `master` : le run peut
+  # donc ne pas encore exister. On lui laisse le temps d'apparaître, puis on
+  # attend sa fin (`gh run watch --exit-status`). Un commit hors des `paths`
+  # d'un workflow (README seul, par exemple) ne déclenche aucun run : il n'y a
+  # rien à valider pour lui, la release passe.
+  gate:
+    name: CI verte sur ce commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attendre la CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          sha="$GITHUB_SHA"
+
+          # Les workflows qui gardent `master` : la release ne publie rien qu'ils
+          # n'aient validé. `release.yml` lui-même en est exclu, évidemment.
+          for workflow in ci.yml security.yml; do
+            run_id=""
+            # Le run apparaît quelques secondes après le push de `master` : on
+            # lui laisse le temps d'arriver avant de conclure à son absence.
+            deadline=$((SECONDS + 180))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              # Seuls les runs de `push` comptent : un run de PR porte le même
+              # SHA mais ne dit rien de la branche principale.
+              run_id="$(gh api \
+                "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&per_page=100" \
+                --jq '[.workflow_runs[] | select(.event == "push")]
+                      | sort_by(.created_at) | last | .id // empty')"
+              if [ -n "$run_id" ]; then break; fi
+              sleep 10
+            done
+
+            if [ -z "$run_id" ]; then
+              # Commit hors des `paths` du workflow (README seul, par exemple) :
+              # il n'y a rien à valider.
+              echo "::notice::$workflow : aucun run sur $sha, rien à valider."
+              continue
+            fi
+
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+            echo "$workflow sur $sha : $url"
+            status=0
+            # `--repo` : ce job ne fait pas de `checkout`, `gh` n'a donc aucun
+            # dépôt à déduire du dossier courant.
+            gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 15 --exit-status || status=$?
+            if [ "$status" -ne 0 ]; then
+              conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq '.conclusion')"
+              echo "::error::$workflow non vert ($conclusion) : $url"
+              exit 1
+            fi
+            echo "$workflow vert."
+          done
+
   verify:
     name: Vérifier les versions
     runs-on: ubuntu-latest
@@ -43,7 +106,7 @@ jobs:
 
   docker:
     name: Image Docker
-    needs: verify
+    needs: [gate, verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
