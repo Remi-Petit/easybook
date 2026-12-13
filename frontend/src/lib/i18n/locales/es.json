@@ -118,6 +118,9 @@
 	"help.drop": "Arrastra archivos, o una carpeta entera, a cualquier parte de la página: se añaden a la carpeta mostrada, conservando la estructura.",
 	"help.offline": "Solo se aceptan EPUB, CBZ, CBR y PDF. Un nombre existente nunca se sobrescribe.",
 	"help.pick": "Elegir archivos…",
+	"add.open": "Añadir",
+	"add.files": "Importar archivos",
+	"add.directory": "Importar una carpeta",
 	"common.create": "Crear",
 	"common.cancel": "Cancelar",
 	"common.close": "Cerrar",
@@ -145,6 +148,8 @@
 	"card.markUnread": "Marcar como no leído",
 	"card.markedRead": "Marcado como leído",
 	"card.markedUnread": "Marcado como no leído",
+	"card.pinned": "«{title}» añadido a Ver más tarde.",
+	"card.unpinned": "«{title}» quitado de Ver más tarde.",
 	"card.noPages": "Número de páginas desconocido: no se puede marcar como leído",
 	"card.pin": "Fijar",
 	"card.unpin": "Quitar",
@@ -701,5 +706,12 @@
 	"offline.banner": "Sin conexión: lectura local disponible.",
 	"offline.install": "Instalar easybook",
 	"offline.installHint": "Añade easybook a la pantalla de inicio para abrirlo como una aplicación.",
-	"offline.installed": "easybook está instalado en este dispositivo."
+	"offline.installed": "easybook está instalado en este dispositivo.",
+	"offline.local": "En este dispositivo",
+	"offline.localIntro": { "one": "{count} libro disponible sin conexión.", "other": "{count} libros disponibles sin conexión." },
+	"offline.seeAll": "Ver todas las descargas",
+	"offline.homeEmpty": "No hay ningún libro disponible sin conexión. Descarga uno cuando vuelva la conexión.",
+	"offline.unavailable": "Esta página no está disponible sin conexión.",
+	"offline.backHome": "Volver al inicio",
+	"offline.offlineNote": "Sin conexión: solo se pueden abrir los libros descargados."
 }

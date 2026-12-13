@@ -1,9 +1,13 @@
 <script lang="ts">
 	import Add from '$lib/components/Add.svelte';
 	import BookCard from '$lib/components/BookCard.svelte';
+	import FolderCard from '$lib/components/FolderCard.svelte';
 	import Rail from '$lib/components/Rail.svelte';
 	import { folderUrl, noveltyRails } from '$lib/catalog';
 	import { library, reload } from '$lib/library.svelte';
+	import { offline } from '$lib/offline/store.svelte';
+	import { sync } from '$lib/offline/sync.svelte';
+	import { offlineBooks, offlinePreview } from '$lib/offline/view';
 	import { inProgress } from '$lib/progress';
 	import { reading } from '$lib/reading.svelte';
 	import { t } from '$lib/i18n/state.svelte';
@@ -24,6 +28,17 @@
 
 	/** Une ligne de nouveautés par catégorie : ses livres les plus récents. */
 	const novelties = $derived(noveltyRails(library.folders, library.books, NOVELTIES));
+
+	// Hors connexion, l'accueil ne montre **que** ce qui est lisible sur
+	// l'appareil : les séries dont plusieurs tomes sont téléchargés, puis les
+	// livres seuls.
+	const localBooks = $derived(offlineBooks(library.books, offline.items));
+	const local = $derived(offlinePreview(library.books, library.folders, offline.items));
+
+	/** Couverture d'une série hors ligne : un de ses tomes présents. */
+	function localPreview(rel: string) {
+		return localBooks.find((book) => book.rel.startsWith(`${rel}/`));
+	}
 </script>
 
 <svelte:head>
@@ -34,15 +49,55 @@
 	<section class="intro">
 		<div class="intro-head">
 			<h1>{t('home.title')}</h1>
-			<Add folder="" />
+			{#if sync.online}
+				<Add folder="" />
+			{/if}
 		</div>
-		<p>
-			{t('books.count', { count: library.total })}
-			· {t('home.in')} <code>books/</code>, {t('home.live')}
-		</p>
+		{#if sync.online}
+			<p>
+				{t('books.count', { count: library.total })}
+				· {t('home.in')} <code>books/</code>, {t('home.live')}
+			</p>
+		{:else}
+			<p>{t('offline.localIntro', { count: offline.items.length })}</p>
+		{/if}
 	</section>
 
-	{#if library.error && library.books.length === 0}
+	{#if !sync.online}
+		{#if offline.items.length === 0}
+			<p class="notice">
+				{t('offline.homeEmpty')}
+				<a href="/offline" data-sveltekit-reload>{t('offline.title')}</a>
+			</p>
+		{:else}
+			<section class="group">
+				<h2>
+					{t('offline.local')}
+					<span class="count">{offline.items.length}</span>
+				</h2>
+
+				{#if local.series.length > 0}
+					<div class="grid">
+						{#each local.series as folder (folder.rel)}
+							<FolderCard {folder} preview={localPreview(folder.rel)} />
+						{/each}
+					</div>
+				{/if}
+
+				{#if local.books.length > 0}
+					<div class="grid">
+						{#each local.books as book (book.rel)}
+							<BookCard {book} />
+						{/each}
+					</div>
+				{/if}
+
+				<a class="offline-more" href="/offline" data-sveltekit-reload>
+					{t('offline.seeAll')}
+				</a>
+			</section>
+		{/if}
+	{:else if library.error && library.books.length === 0}
 		<p class="notice">
 			{t('home.error', { error: library.error })}
 			<button onclick={() => reload()}>{t('home.retry')}</button>
@@ -86,7 +141,7 @@
 			</section>
 		{/each}
 
-		<p class="browse">
+		<p class="browse-links">
 			<a class="browse-link" href="/library">{t('home.browse')}</a>
 			<!-- Écrans étroits : « Hors ligne » n'a pas d'onglet, il vit ici. -->
 			<a class="browse-link offline-link" href="/offline">{t('nav.offline')}</a>

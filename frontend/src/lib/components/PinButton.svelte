@@ -18,7 +18,14 @@
 		busy = true;
 		const result = await togglePin(item, title);
 		busy = false;
-		if (result.error) notify(result.error, { tone: 'error' });
+		if (result.error) {
+			notify(result.error, { tone: 'error' });
+		} else if (result.pinned) {
+			// Un clic sur le message mène à la liste « À regarder plus tard ».
+			notify(t('card.pinned', { title }), { href: '/account/collection' });
+		} else {
+			notify(t('card.unpinned', { title }));
+		}
 	}
 </script>
 

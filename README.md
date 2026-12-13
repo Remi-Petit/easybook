@@ -269,12 +269,11 @@ bun run dev
 ```
 
 Les comptes passent par un cookie de session : le navigateur doit parler à
-l'API **par la même origine** que l'interface. Le serveur de développement
-relaie donc `/api` et `/ws` vers `127.0.0.1:8091` ; lancer l'interface avec :
-
-```bash
-PUBLIC_EASYBOOK_API=/ bun run dev
-```
+l'API **par la même origine** que l'interface. C'est le comportement par
+défaut : le serveur de développement relaie `/api` et `/ws` vers l'API, et
+nginx fait de même dans l'image Docker. Le port n'est écrit nulle part dans le
+code : il vient du `.env` du dépôt (`PORT`), le même que celui lu par le
+backend, le relais Vite et le rendu serveur.
 
 Au premier démarrage de l'API, l'administrateur créé est annoncé dans la console
 (voir [Comptes](#comptes-et-connexion)). Pour travailler sans connexion :
@@ -516,8 +515,8 @@ Variables d'environnement :
 | `EASYBOOK_CONFIG` | `config.yml` | autre fichier de configuration |
 | `EASYBOOK_CACHE_DIR` | `<books>/.easybook/covers` | dossier du cache disque des couvertures |
 | `EASYBOOK_HOST` | `127.0.0.1` | interface d'écoute de l'API (`0.0.0.0` en conteneur) |
-| `PORT` | `8091` | port de l'API |
-| `PUBLIC_EASYBOOK_API` (frontend) | `http://<hôte>:8091` | adresse de l'API vue par le navigateur — `/` quand c'est le **même serveur** qui sert les deux (cas de l'image Docker) |
+| `PORT` | `8091` | port de l'API — aussi lu par le relais Vite et le rendu serveur en développement (`API_PORT`/`API_HOST` dans le conteneur) |
+| `PUBLIC_EASYBOOK_API` (frontend) | même origine | adresse de l'API vue par le navigateur — par défaut le serveur qui sert l'interface relaie `/api` (proxy de Vite, nginx). Une URL absolue ne sert que si le cookie de session n'est pas nécessaire. |
 | `EASYBOOK_MODE` | `prod` | `dev` : connexion directe à Keycloak depuis le formulaire (développement uniquement) |
 | `EASYBOOK_DATA_DIR` | `<books>/.easybook` | dossier des bases (`accounts.db`, `metrics.db`) — **à monter en volume** (`/data` dans l'image) |
 | `EASYBOOK_ADMIN_EMAIL`, `EASYBOOK_ADMIN_PASSWORD` | `admin@easybook.local`, aléatoire | administrateur créé au premier démarrage |

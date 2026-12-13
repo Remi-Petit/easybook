@@ -14,8 +14,16 @@
 
 	const REPOSITORY = 'https://github.com/Remi-Petit/easybook';
 
-	// Un dossier de premier niveau de `books/` est une **catégorie**.
-	const categories = $derived(childFolders(library.folders, ''));
+	// Un dossier de premier niveau de `books/` est une **catégorie**. Hors
+	// connexion, seules celles qui ont un livre téléchargé mènent quelque part.
+	const downloaded = $derived(offline.items.map((item) => item.rel));
+	const categories = $derived(
+		childFolders(library.folders, '').filter(
+			(category) =>
+				sync.online ||
+				downloaded.some((rel) => rel.startsWith(`${category.rel}/`))
+		)
+	);
 
 	/** Nombre d'anomalies du catalogue : la pastille du lien « Anomalies ». */
 	const anomalyTotal = $derived(anomalyCount(library.books));
@@ -264,7 +272,7 @@
 				{/if}
 			</a>
 
-			{#if isAdmin}
+			{#if isAdmin && sync.online}
 				<button
 					type="button"
 					class="nav-section nav-toggle"

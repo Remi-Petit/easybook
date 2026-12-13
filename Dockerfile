@@ -79,6 +79,19 @@ RUN bun run build
 # ── 3. Exécution : nginx + Node + API ──────────────────────────────────────
 FROM node:22-bookworm-slim AS runtime
 
+# L'image officielle embarque npm, corepack et yarn alors que le runtime ne lance
+# que `node /app/build/index.js`. Ces outils n'ont rien à faire dans l'image
+# publiée : npm traîne son propre arbre de dépendances (cross-spawn, CVE-2026-137199,
+# signalé par Trivy) et élargit inutilement la surface d'attaque.
+RUN rm -rf /usr/local/lib/node_modules/npm \
+    /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm \
+    /usr/local/bin/npx \
+    /usr/local/bin/corepack \
+    /opt/yarn-v1.22.22 \
+    /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg
+
 # nginx (le point d'entrée), `curl` pour le healthcheck. Debian bookworm fournit
 # nginx 1.22, largement suffisant ici.
 RUN apt-get update \

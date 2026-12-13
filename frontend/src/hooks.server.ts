@@ -2,6 +2,7 @@ import { redirect, type Handle } from '@sveltejs/kit';
 import { guardRedirect, loadSession } from '$lib/auth';
 import { LOCALE_COOKIE, negotiate } from '$lib/i18n/messages';
 import { ADMIN_OPEN_COOKIE } from '$lib/nav-prefs';
+import { serverApiBase } from '$lib/server/api-base';
 
 /**
  * Langue de la page, décidée **une fois par requête** : le cookie du choix
@@ -26,10 +27,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	// Sans session, aucune page ne s'affiche (sauf la connexion) : l'API refuse de
 	// toute façon, mais l'interface ne doit pas peindre une coquille vide.
-	const session = await loadSession(event.request.headers.get('cookie'), {
-		host: event.request.headers.get('host'),
-		proto: event.url.protocol
-	});
+	const session = await loadSession(
+		event.request.headers.get('cookie'),
+		{
+			host: event.request.headers.get('host'),
+			proto: event.url.protocol
+		},
+		serverApiBase()
+	);
 	event.locals.session = session;
 	const target = guardRedirect(event.url, session);
 	if (target) redirect(303, target);

@@ -196,7 +196,7 @@ export async function downloadBook(
 
 		if (!options.silent) {
 			if (outcome === 'downloaded') {
-				notify(t('download.done', { title: book.title }), { tone: 'ok' });
+				notify(t('download.done', { title: book.title }), { tone: 'ok', href: '/offline' });
 			} else {
 				notify(t(ERROR_MESSAGES[outcome] ?? 'download.error.failed'), { tone: 'error' });
 			}
@@ -367,7 +367,7 @@ export async function removeOffline(rel: string): Promise<void> {
 		offline.items = index.books.filter((book) => book.rel !== rel);
 	});
 	await refreshUsage();
-	notify(t('download.removed'), { tone: 'ok' });
+	notify(t('download.removed'), { tone: 'ok', href: '/offline' });
 }
 
 /** Retire toute une série (les livres de son sous-arbre). */

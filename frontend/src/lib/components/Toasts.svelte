@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/state.svelte';
+	import { sync } from '$lib/offline/sync.svelte';
 	import { dismissToast, toasts } from '$lib/toasts.svelte';
 
 	let host = $state<HTMLDivElement>();
@@ -18,7 +19,19 @@
 	{#each toasts.items as toast (toast.id)}
 		<div class="toast" data-tone={toast.tone}>
 			<div class="toast-head">
-				<span class="toast-text">{toast.title}</span>
+				{#if toast.href}
+					<!-- Le message mène à la page qu'il annonce (épingles, hors ligne). -->
+					<a
+						class="toast-text toast-link"
+						href={toast.href}
+						data-sveltekit-reload={sync.online ? undefined : ''}
+						onclick={() => dismissToast(toast.id)}
+					>
+						{toast.title}
+					</a>
+				{:else}
+					<span class="toast-text">{toast.title}</span>
+				{/if}
 				<button
 					class="toast-close"
 					type="button"

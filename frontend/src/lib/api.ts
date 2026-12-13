@@ -64,17 +64,42 @@ export type BookDetail = {
 const DEFAULT_PORT = '8091';
 
 /**
- * Base de l'API Rust.
+ * Base de l'API Rust vue par le navigateur.
  *
  * `PUBLIC_EASYBOOK_API` est lue **au démarrage du serveur** (`$env/dynamic`),
  * pas à la compilation : la même image peut donc servir une API sur une autre
- * machine. À défaut, on vise le port par défaut de l'API sur l'hôte courant.
+ * machine. Sans valeur, le navigateur passe par sa **propre origine** : le
+ * serveur qui l'a servi relaie `/api` (proxy de Vite en développement, nginx
+ * dans l'image). C'est obligatoire pour la session, un cookie `SameSite=Lax`
+ * qui ne suit pas un appel inter-origines.
  */
 export function apiBase(): string {
-	const configured = configuredBase(env.PUBLIC_EASYBOOK_API, browser);
-	if (configured !== null) return configured;
-	if (browser) return `${location.protocol}//${location.hostname}:${DEFAULT_PORT}`;
-	return `http://127.0.0.1:${DEFAULT_PORT}`;
+	return configuredBase(env.PUBLIC_EASYBOOK_API, browser) ?? defaultBase(browser);
+}
+
+/**
+ * Base quand rien n'est configuré : la même origine dans le navigateur, la
+ * boucle locale de l'API côté serveur (rendu SSR). Fonction pure, comme
+ * [`configuredBase`], pour être éprouvée hors du navigateur.
+ */
+export function defaultBase(inBrowser: boolean, port: string = DEFAULT_PORT): string {
+	return inBrowser ? '' : `http://127.0.0.1:${port}`;
+}
+
+/**
+ * Adresse de l'API d'après l'environnement du **serveur**, port compris :
+ * `API_PORT` (posé par le `Dockerfile`, où le `PORT` de l'interface SvelteKit
+ * n'est pas celui de l'API) d'abord, puis `PORT` (le même que l'API Rust en
+ * développement, lu dans le `.env` du dépôt), puis le port par défaut.
+ */
+export function serverBase(vars: {
+	API_HOST?: string;
+	API_PORT?: string;
+	PORT?: string;
+}): string {
+	const host = vars.API_HOST?.trim() || '127.0.0.1';
+	const port = vars.API_PORT?.trim() || vars.PORT?.trim() || DEFAULT_PORT;
+	return `http://${host}:${port}`;
 }
 
 /**

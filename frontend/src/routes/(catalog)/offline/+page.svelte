@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { formatBytes, formatDate, readUrl } from '$lib/api';
+	import { library } from '$lib/library.svelte';
+	import { groupItems } from '$lib/offline/view';
 	import { t } from '$lib/i18n/state.svelte';
 	import {
 		offline,
@@ -27,6 +29,15 @@
 	);
 
 	const jobs = $derived(Object.values(offline.jobs));
+
+	/** Les téléchargements rangés par série (dossier parent). */
+	const groups = $derived(groupItems(offline.items));
+
+	/** Nom lisible d'un dossier ; le chemin fait office de repli. */
+	function folderName(rel: string): string {
+		if (!rel) return t('nav.library');
+		return library.folders.find((folder) => folder.rel === rel)?.name ?? rel.split('/').pop() ?? rel;
+	}
 
 	async function protect(): Promise<void> {
 		await requestPersistence();
@@ -104,6 +115,10 @@
 			</section>
 		{/if}
 
+		{#if !sync.online}
+			<p class="offline-note">{t('offline.offlineNote')}</p>
+		{/if}
+
 		{#if !sync.online && sync.pending > 0}
 			<p class="offline-note">{t('offline.pending', { count: sync.pending })}</p>
 		{:else if sync.online && sync.pending > 0}
@@ -125,28 +140,36 @@
 				</button>
 			</div>
 
-			<ul class="offline-list">
-				{#each offline.items as item (item.rel)}
-					<li class="offline-row">
-						<a class="offline-row-main" href={readUrl(item.rel)} data-sveltekit-reload>
-							<span class="offline-title">{item.title}</span>
-							<span class="offline-meta">
-								{item.format.toUpperCase()}
-								{#if item.pages}· {t(item.format === 'epub' ? 'card.chapters' : 'card.pages', { count: item.pages })}{/if}
-								· {formatBytes(item.bytes || item.size)}
-								{#if item.downloadedAt}· {t('offline.added', { date: formatDate(item.downloadedAt) })}{/if}
-							</span>
-						</a>
-						<button
-							class="btn-plain offline-remove"
-							type="button"
-							onclick={() => removeOffline(item.rel)}
-						>
-							{t('offline.remove')}
-						</button>
-					</li>
-				{/each}
-			</ul>
+			{#each groups as group (group.folder)}
+				<section class="offline-series">
+					<h2>
+						{folderName(group.folder)}
+						<span class="count">{group.items.length}</span>
+					</h2>
+					<ul class="offline-list">
+						{#each group.items as item (item.rel)}
+							<li class="offline-row">
+								<a class="offline-row-main" href={readUrl(item.rel)} data-sveltekit-reload>
+									<span class="offline-title">{item.title}</span>
+									<span class="offline-meta">
+										{item.format.toUpperCase()}
+										{#if item.pages}· {t(item.format === 'epub' ? 'card.chapters' : 'card.pages', { count: item.pages })}{/if}
+										· {formatBytes(item.bytes || item.size)}
+										{#if item.downloadedAt}· {t('offline.added', { date: formatDate(item.downloadedAt) })}{/if}
+									</span>
+								</a>
+								<button
+									class="btn-plain offline-remove"
+									type="button"
+									onclick={() => removeOffline(item.rel)}
+								>
+									{t('offline.remove')}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/each}
 		{/if}
 	{/if}
 </div>

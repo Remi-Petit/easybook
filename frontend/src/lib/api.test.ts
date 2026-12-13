@@ -8,6 +8,7 @@ import {
 	configuredBase,
 	coverUrl,
 	createFolderUrl,
+	defaultBase,
 	formatBytes,
 	formatDate,
 	formatDateTime,
@@ -16,6 +17,7 @@ import {
 	pageWidth,
 	rawUrl,
 	readUrl,
+	serverBase,
 	uploadUrl,
 	wsUrl
 } from './api';
@@ -28,6 +30,24 @@ describe('adresses de l’API', () => {
 	it('vise la boucle locale quand rien n’est configuré', () => {
 		expect(apiBase()).toBe('http://127.0.0.1:8091');
 		expect(wsUrl()).toBe('ws://127.0.0.1:8091/ws');
+	});
+
+	it('reste sur l’origine de la page dans le navigateur', () => {
+		// Le cookie de session ne suit pas un appel inter-origines : le navigateur
+		// passe par le relais `/api` de son propre serveur (Vite, nginx).
+		expect(defaultBase(true)).toBe('');
+		expect(defaultBase(false)).toBe('http://127.0.0.1:8091');
+	});
+
+	it('suit le port de l’API donné par l’environnement du serveur', () => {
+		// Développement : `PORT`, le même que l'API Rust (lu dans `.env`).
+		expect(serverBase({ PORT: '9000' })).toBe('http://127.0.0.1:9000');
+		// Conteneur : `API_PORT`, distinct du `PORT` de l'interface.
+		expect(serverBase({ API_PORT: '8091', PORT: '3100' })).toBe('http://127.0.0.1:8091');
+		expect(serverBase({ API_HOST: '0.0.0.0', API_PORT: '7000' })).toBe('http://0.0.0.0:7000');
+		// Rien de configuré : le port par défaut.
+		expect(serverBase({})).toBe('http://127.0.0.1:8091');
+		expect(defaultBase(false, '9000')).toBe('http://127.0.0.1:9000');
 	});
 
 	it('encode les paramètres', () => {
