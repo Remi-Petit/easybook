@@ -134,6 +134,27 @@ export async function requestPersistence(): Promise<boolean> {
 	}
 }
 
+/**
+ * Demande au service worker de remettre en cache la coquille (`/`, `/offline`).
+ *
+ * À l'installation, l'utilisateur est encore sur `/login` : les deux pages
+ * répondent par une redirection, que le service worker refuse de cacher. Sans
+ * ce second passage, `/offline` reste injoignable hors connexion tant qu'on ne
+ * l'a pas ouverte en ligne.
+ */
+export async function precacheShell(): Promise<void> {
+	if (!browser || !('serviceWorker' in navigator)) return;
+	try {
+		const registration = await Promise.race([
+			navigator.serviceWorker.ready,
+			new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000))
+		]);
+		registration?.active?.postMessage({ type: 'PRECACHE_PAGES' });
+	} catch {
+		// Pas de service worker : l'application reste en ligne.
+	}
+}
+
 // ── Index ───────────────────────────────────────────────────────────────────
 
 async function readIndex(): Promise<Index> {

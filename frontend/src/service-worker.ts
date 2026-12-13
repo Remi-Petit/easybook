@@ -47,21 +47,35 @@ sw.addEventListener('install', (event) => {
 		(async () => {
 			const shell = await caches.open(SHELL);
 			await shell.addAll(PRECACHE);
-			await Promise.all(
-				SHELL_PAGES.map(async (url) => {
-					try {
-						const response = await fetch(url, { credentials: 'same-origin' });
-						// Une redirection vers /login (session expirée) n'est pas la page voulue.
-						if (response.ok && !response.redirected) await shell.put(url, response);
-					} catch {
-						// Hors ligne pendant l'installation : les pages seront recachées à la visite.
-					}
-				})
-			);
+			await precachePages();
 			await sw.skipWaiting();
 		})()
 	);
 });
+
+/**
+ * Met de côté les pages de la coquille (`/`, `/offline`).
+ *
+ * À l'installation, l'utilisateur est encore sur `/login` : les deux pages
+ * répondent par une redirection, qu'on refuse de cacher. L'application
+ * redemande ce passage une fois la session ouverte (`PRECACHE_PAGES`), sans
+ * quoi `/offline` reste injoignable hors connexion pour qui ne l'a jamais
+ * visitée en ligne.
+ */
+async function precachePages(): Promise<void> {
+	const shell = await caches.open(SHELL);
+	await Promise.all(
+		SHELL_PAGES.map(async (url) => {
+			try {
+				const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+				// Une redirection vers /login (session expirée) n'est pas la page voulue.
+				if (response.ok && !response.redirected) await shell.put(url, response);
+			} catch {
+				// Hors ligne pendant l'installation : les pages seront recachées à la visite.
+			}
+		})
+	);
+}
 
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
@@ -78,7 +92,14 @@ sw.addEventListener('activate', (event) => {
 });
 
 sw.addEventListener('message', (event) => {
-	if ((event.data as { type?: string } | null)?.type === 'SKIP_WAITING') void sw.skipWaiting();
+	const type = (event.data as { type?: string } | null)?.type;
+	if (type === 'SKIP_WAITING') {
+		void sw.skipWaiting();
+		return;
+	}
+	// Une session vient de s'ouvrir : les pages de la coquille peuvent enfin
+	// être mises de côté (voir `precachePages`).
+	if (type === 'PRECACHE_PAGES') event.waitUntil(precachePages());
 });
 
 // ── Interception ────────────────────────────────────────────────────────────
@@ -138,6 +159,12 @@ async function navigation(request: Request, url: URL): Promise<Response> {
 		if (exact) return exact;
 		if (key !== '/offline' && (await shell.match('/offline'))) {
 			return Response.redirect('/offline', 302);
+		}
+		// 3. `/offline` jamais mise de côté (page ouverte pour la première fois
+		//    hors connexion) : l'accueil porte la section hors ligne, on y
+		//    renvoie plutôt que de laisser une page morte.
+		if (key !== '/' && (await (await caches.open(PAGES)).match('/'))) {
+			return Response.redirect('/', 302);
 		}
 		return offlinePage();
 	}
