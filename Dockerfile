@@ -29,18 +29,36 @@ RUN apt-get update \
 WORKDIR /build/backend
 
 # ── 1a. Compilation release : reproductible, optimisée, mise en cache par couches ──
+
+# Manifestes **normalisés** : la version du paquet est remise à 0.0.0 dans une
+# étape à part. Chaque release la change ; sans ça, la couche des dépendances
+# était invalidée à chaque tag et toutes les dépendances étaient recompilées
+# (mesuré : 5,3–6,5 min par release sur v0.8.0 → v0.8.3). La sortie de cette
+# étape est identique d'une release à l'autre (seule la mtime diffère, et
+# BuildKit ne la compte pas dans le checksum), donc les couches suivantes
+# restent en cache.
+FROM backend-base AS backend-manifests
+
+WORKDIR /manifests
+COPY backend/Cargo.toml backend/Cargo.lock ./
+RUN sed -i 's/^version = "[^"]*"/version = "0.0.0"/' Cargo.toml \
+    && sed -i '/^name = "easybook"/{n;s/^version = "[^"]*"/version = "0.0.0"/}' Cargo.lock
+
 FROM backend-base AS backend-release
 
 # Les dépendances changent rarement : on les compile seules, à partir d'une
 # crate vide. Modifier `src/` ne les recompile alors pas. `Cargo.lock` est
 # versionné : la construction résout exactement les versions testées en CI.
-COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY --from=backend-manifests /manifests/Cargo.toml /manifests/Cargo.lock ./
 RUN mkdir -p src \
     && printf '' > src/lib.rs \
     && printf 'fn main() {}\n' > src/main.rs \
     && cargo build --release --locked
 
 COPY backend/src ./src
+# Les vrais manifestes (version publiée) : `cargo` ne recompile alors que le
+# crate `easybook`, les dépendances déjà construites restent valides.
+COPY backend/Cargo.toml backend/Cargo.lock ./
 # `touch` : les vraies sources doivent paraître plus récentes que la crate vide.
 RUN touch src/lib.rs src/main.rs && cargo build --release --locked \
     && install -D target/release/easybook /out/easybook
@@ -63,13 +81,22 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 FROM backend-${BACKEND_PROFILE} AS backend
 
 # ── 2. Frontend (SvelteKit, adapter-node) ──────────────────────────────────
+
+# Lockfile versionné : installation reproductible, et la couche reste valide
+# tant que les dépendances ne changent pas. Même principe que côté Rust : la
+# version est neutralisée dans une étape amont, pour que `bun install` ne soit
+# pas invalidé à chaque release. Le vrai `package.json` revient avec le
+# `COPY frontend/` ci-dessous, avant le build (c'est lui que lit `vite.config.ts`).
+FROM oven/bun:1.3.8-slim AS frontend-manifests
+
+WORKDIR /manifests
+COPY frontend/package.json frontend/bun.lock ./
+RUN sed -i 's/"version": "[^"]*"/"version": "0.0.0"/' package.json
+
 FROM oven/bun:1.3.8-slim AS frontend
 
 WORKDIR /build
-
-# Lockfile versionné : installation reproductible, et la couche reste valide
-# tant que les dépendances ne changent pas.
-COPY frontend/package.json frontend/bun.lock ./
+COPY --from=frontend-manifests /manifests/package.json /manifests/bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY frontend/ ./
