@@ -141,7 +141,7 @@
 			</section>
 		{/each}
 
-		<p class="browse">
+		<p class="browse-links">
 			<a class="browse-link" href="/library">{t('home.browse')}</a>
 			<!-- Écrans étroits : « Hors ligne » n'a pas d'onglet, il vit ici. -->
 			<a class="browse-link offline-link" href="/offline">{t('nav.offline')}</a>

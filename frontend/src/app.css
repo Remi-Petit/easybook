@@ -5001,7 +5001,7 @@ a.link-more {
 }
 
 /* « Parcourir la bibliothèque », au bas de l'accueil. */
-.browse {
+.browse-links {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 10px;
