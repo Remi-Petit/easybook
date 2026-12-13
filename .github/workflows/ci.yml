@@ -104,6 +104,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: rustup component add clippy
+      # `cargo` recompile tout à chaque run (aucune cache de dépendances, mesuré :
+      # 3,6 min ici, 6,5 min de `cargo build` dans la matrice). Le crate est dans
+      # `backend/`, d'où `workspaces`. L'action normalise `package.version` dans
+      # sa clé : un bump de version ne la périme pas.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
       - run: cargo clippy --all-targets -- -D warnings
 
   # Tests unitaires et d'intégration sur les trois canaux : une régression de
@@ -124,6 +131,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: rustup update ${{ matrix.toolchain }} && rustup default ${{ matrix.toolchain }}
+      # Après la sélection du canal : la clé de cache inclut la version de rustc.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
       - run: cargo build --locked --verbose
       - run: cargo test --locked --verbose
 
@@ -141,6 +152,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: rustup update stable && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
       - run: cargo update
       - run: cargo test --verbose
 
@@ -229,6 +243,11 @@ jobs:
           bun-version: 1.3.8
       - uses: taiki-e/install-action@cargo-llvm-cov
       - run: rustup component add llvm-tools-preview
+      # Cache propre à ce job (`add-job-id-key`) : il contient les artéfacts
+      # instrumentés des runs précédents, pas ceux des autres jobs.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
       - name: Couverture backend
         working-directory: backend
         run: |
