@@ -15,6 +15,11 @@ name: Release
 # Ce qui est publié : l'image `ghcr.io/<dépôt>` (nginx + interface + API, un seul
 # conteneur), et une release GitHub. Pas de binaire seul : l'application est le
 # conteneur — une API sans son interface ne servirait à rien.
+#
+# L'image est construite **dans le job `docker`, sans publication**, puis scannée
+# (Trivy, CRITICAL bloquant) et seulement ensuite poussée : une faille critique
+# arrête la release avant que quoi que ce soit n'arrive sur GHCR. Le cache de
+# construction est publié dans le même dépôt, sous le tag `buildcache`.
 
 on:
   push:
@@ -110,28 +115,70 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # Le jeton passe par `env`, jamais par une interpolation `${{ }}` dans le
+      # script : ce qui est interpolé est concaténé au script avant que le shell
+      # ne l'exécute.
       - name: Connexion à GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Construire et pousser
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      # Construire **sans publier** : l'image est scannée avant de sortir. Une
+      # faille CRITICAL arrête le job ici, donc rien ne part sur GHCR.
+      # Le cache est registre (tag `buildcache`) : `type=gha` n'écrivait rien
+      # (vérifié : aucune entrée buildx dans les caches du dépôt), ce qui faisait
+      # recompiler toutes les dépendances à chaque release (5,3 à 6,5 min).
+      - name: Construire l'image
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="$VERSION"
+          docker buildx build \
+            --load \
+            --file Dockerfile \
+            . \
+            --tag "$image:$version" \
+            --tag "$image:latest" \
+            --cache-from "type=registry,ref=$image:buildcache" \
+            --cache-to "type=registry,ref=$image:buildcache,mode=max" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=$version"
+      - name: Scanner l'image — CRITICAL (bloquant)
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="$VERSION"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.76.1 image \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 "$image:$version"
+      - name: Scanner l'image — HIGH (rapport, non bloquant)
+        if: always()
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="$VERSION"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.76.1 image \
+            --severity HIGH --ignore-unfixed --exit-code 0 "$image:$version"
+      - name: Pousser
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
           # Une seule image (nginx + interface + API) ; GHCR n'accepte que des
           # minuscules dans le nom du dépôt.
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="${{ needs.verify.outputs.version }}"
-          docker buildx build \
-            --push \
-            --file Dockerfile \
-            . \
-            --tag "$image:$version" \
-            --tag "$image:latest" \
-            --cache-from type=gha,scope=easybook \
-            --cache-to type=gha,mode=max,scope=easybook \
-            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.version=$version"
+          version="$VERSION"
+          docker push "$image:$version"
+          docker push "$image:latest"
           echo "Poussé : $image:$version et $image:latest"
 
   release:
@@ -147,8 +194,6 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
-
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:${VERSION}"
 
           # Les notes de version s'écrivent à la main dans
           # `.github/release-notes/<version>.md` : `--generate-notes` liste des

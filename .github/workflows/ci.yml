@@ -32,9 +32,30 @@ on:
       - 'docker-compose.release.yml'
       - '.dockerignore'
       - '.github/workflows/ci.yml'
+  # Passage nocturne : la matrice complète (stable, beta, nightly) tourne une
+  # fois par jour sans commit. C'est lui qui garde l'avance sur les canaux
+  # amont ; les pull requests, elles, ne compilent que `stable`.
+  schedule:
+    - cron: '23 4 * * *'
+
+# Une PR poussée trois fois ne doit pas faire tourner trois CI : un nouveau run
+# annule celui qu'il remplace. Les pushes sur `master` ne sont **jamais**
+# annulés — `release.yml` attend le run du SHA tagué et `couverture` y écrit —
+# et les grouper par SHA évite en plus de les mettre en file.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+
+# Jeton en lecture par défaut. Les jobs qui ont besoin d'écrire le redisent au
+# niveau job (`couverture` : contents, `trivy` : packages).
+# `pull-requests: read` : `dorny/paths-filter` lit la liste des fichiers d'une PR
+# via l'API ; sans cette permission, le job `changes` reçoit un 403.
+permissions:
+  contents: read
+  pull-requests: read
 
 # Le crate Rust vit dans backend/ : tout ce qui touche à Cargo part de là.
 # Les jobs qui travaillent à la racine (images, frontend) le disent.
@@ -44,6 +65,8 @@ defaults:
 
 jobs:
   # Y a-t-il du backend à vérifier ? du frontend à tester ? des images à scanner ?
+  #
+  # Un cron n'a pas de commit à comparer : la nuit, tout le backend est vérifié.
   changes:
     name: Fichiers modifiés
     runs-on: ubuntu-latest
@@ -51,10 +74,10 @@ jobs:
       run:
         working-directory: .
     outputs:
-      backend: ${{ steps.filter.outputs.backend }}
-      frontend: ${{ steps.filter.outputs.frontend }}
-      scripts: ${{ steps.filter.outputs.scripts }}
-      docker: ${{ steps.filter.outputs.docker }}
+      backend: ${{ steps.set.outputs.backend }}
+      frontend: ${{ steps.set.outputs.frontend }}
+      scripts: ${{ steps.set.outputs.scripts }}
+      docker: ${{ steps.set.outputs.docker }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,7 +86,8 @@ jobs:
           # **aucun** job ne tournerait.
           fetch-depth: 0
       - id: filter
-        uses: dorny/paths-filter@v4
+        if: github.event_name != 'schedule'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             backend:
@@ -82,6 +106,24 @@ jobs:
               - 'docker-compose.release.yml'
               - '.dockerignore'
               - '.github/workflows/ci.yml'
+      # Un seul endroit décide des sorties : le filtre, ou l'événement.
+      - id: set
+        env:
+          EVENT: ${{ github.event_name }}
+          BACKEND: ${{ steps.filter.outputs.backend }}
+          FRONTEND: ${{ steps.filter.outputs.frontend }}
+          SCRIPTS: ${{ steps.filter.outputs.scripts }}
+          DOCKER: ${{ steps.filter.outputs.docker }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "schedule" ]; then
+            backend=true; frontend=false; scripts=false; docker=false
+          else
+            backend="${BACKEND:-false}"; frontend="${FRONTEND:-false}"
+            scripts="${SCRIPTS:-false}"; docker="${DOCKER:-false}"
+          fi
+          printf 'backend=%s\nfrontend=%s\nscripts=%s\ndocker=%s\n' \
+            "$backend" "$frontend" "$scripts" "$docker" >> "$GITHUB_OUTPUT"
 
   # Le formatage est une convention, pas un débat : `cargo fmt --check` échoue
   # plutôt que de laisser la discussion se rejouer à chaque revue.
@@ -108,13 +150,21 @@ jobs:
       # 3,6 min ici, 6,5 min de `cargo build` dans la matrice). Le crate est dans
       # `backend/`, d'où `workspaces`. L'action normalise `package.version` dans
       # sa clé : un bump de version ne la périme pas.
-      - uses: Swatinem/rust-cache@v2
+      #
+      # Actions tierces épinglées par SHA : un tag (`v2`) est mutable, donc une
+      # compromission amont s'exécuterait avec le jeton du job. Dependabot
+      # propose la mise à jour (`.github/dependabot.yml`).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
       - run: cargo clippy --all-targets -- -D warnings
 
-  # Tests unitaires et d'intégration sur les trois canaux : une régression de
-  # rustc se voit ici avant la sortie stable.
+  # Tests unitaires et d'intégration : `stable` sur les pull requests,
+  # `stable`, `beta` et `nightly` sur `master` et la nuit.
+  #
+  # Une régression de rustc se voit ici avant la sortie stable, mais la faire
+  # payer à chaque PR triplait l'attente pour un signal qui n'arrive de toute
+  # façon qu'après le merge : le cron nocturne garde l'avance.
   # `unrar` (format CBR) compile les sources C++ d'unrar via `cc` : `g++` est
   # déjà présent sur les runners (`build-essential`), rien à installer.
   build_and_test:
@@ -124,15 +174,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        toolchain:
-          - stable
-          - beta
-          - nightly
+        toolchain: ${{ github.event_name == 'pull_request' && fromJSON('["stable"]') || fromJSON('["stable", "beta", "nightly"]') }}
     steps:
       - uses: actions/checkout@v6
       - run: rustup update ${{ matrix.toolchain }} && rustup default ${{ matrix.toolchain }}
       # Après la sélection du canal : la clé de cache inclut la version de rustc.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
       - run: cargo build --locked --verbose
@@ -141,10 +188,13 @@ jobs:
   # Les dépendances de demain : on résout les versions les plus récentes et on
   # rejoue la suite. En échec, ce job **n'échoue pas le run** — il annonce ce
   # qui cassera à la prochaine mise à jour.
+  #
+  # Hors des pull requests : il ne bloque rien, coûte 2 à 8 min, et un signal
+  # non bloquant sur chaque PR n'apporte rien de plus que sur `master`.
   latest_deps:
     name: Dépendances récentes
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.backend == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
     env:
@@ -152,7 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: rustup update stable && rustup default stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
       - run: cargo update
@@ -167,7 +217,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: taiki-e/install-action@cargo-hack
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          # Le tag `@cargo-hack` identifie l'outil ; épinglé par SHA, il faut le
+          # redire ici (épingler un tag `@<outil>` par hash pointerait un commit
+          # absent du dépôt — « impostor commit »).
+          tool: cargo-hack
       - run: cargo hack check --rust-version --all-targets
 
   # Vulnérabilités **publiées** dans les dépendances (base RustSec). Ce n'est pas
@@ -184,7 +239,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: taiki-e/install-action@cargo-audit
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit
       # `Cargo.lock` est versionné : `cargo audit` lit donc exactement les
       # versions que les autres jobs compilent, sans rien re-résoudre.
       - run: cargo audit
@@ -202,7 +259,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.8
       - run: bun install --frozen-lockfile
@@ -238,14 +295,16 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.8
-      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-llvm-cov
       - run: rustup component add llvm-tools-preview
       # Cache propre à ce job (`add-job-id-key`) : il contient les artéfacts
       # instrumentés des runs précédents, pas ceux des autres jobs.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
       - name: Couverture backend
@@ -299,6 +358,10 @@ jobs:
       needs.changes.outputs.frontend == 'true' ||
       needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Écrire le cache buildx dans GHCR (sur `master` uniquement, voir plus bas).
+      packages: write
     # Les images se construisent depuis la racine du dépôt.
     defaults:
       run:
@@ -307,17 +370,30 @@ jobs:
       IMAGE: easybook:ci
     steps:
       - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       # Même construction que `docker compose -f docker-compose.release.yml up --build`
       # (profil `release`, celui de l'image publiée), **sans publication**.
+      #
+      # Le cache d'image vit dans GHCR (tag `buildcache`). Sans lui, mesuré :
+      # 283 s de compilation de dépendances Rust jetées à chaque run, aucune
+      # couche réutilisée (4,3 à 6,1 min de build). La release écrit le cache
+      # (`mode=max`, stages intermédiaires inclus) ; la CI le **relit**, et ne
+      # l'écrit que sur `master` — une PR ne doit pas pouvoir empoisonner le
+      # cache partagé. Le paquet est public : un cache absent n'est qu'un
+      # avertissement.
       - name: Construire l'image
         run: |
+          set -euo pipefail
+          cache_to=()
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            cache_to=(--cache-to "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}:buildcache,mode=max")
+          fi
           docker buildx build \
             --load \
             --file Dockerfile \
             --tag "$IMAGE" \
-            --cache-from type=gha,scope=easybook \
-            --cache-to type=gha,mode=max,scope=easybook,ignore-error=true \
+            --cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}:buildcache" \
+            "${cache_to[@]}" \
             .
       - name: CRITICAL (bloquant)
         run: |

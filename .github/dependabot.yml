@@ -1,0 +1,45 @@
+version: 2
+
+# Trois écosystèmes, trois dossiers : le crate Rust, l'interface et les actions
+# des workflows. Les actions tierces sont épinglées par SHA dans
+# `.github/workflows/` : Dependabot est le seul moyen raisonnable de les tenir à
+# jour sans désactiver l'épinglage.
+#
+# Ce fichier ne remplace pas les contrôles de la CI : `cargo audit` dit « la
+# version que tu as est vulnérable » (même sans correctif publié), Dependabot
+# propose la mise à jour. Les deux sont complémentaires.
+updates:
+  - package-ecosystem: cargo
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(deps)'
+    groups:
+      cargo:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: bun
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(deps)'
+    groups:
+      frontend:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(ci)'
+    groups:
+      actions:
+        patterns: ['*']

@@ -22,6 +22,12 @@ on:
 permissions:
   contents: read
 
+# Une PR poussée deux fois n'a pas besoin de deux analyses ; un push sur
+# `master` ou un cron n'est jamais annulé (rien ne le remplace).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Les deux outils tournent depuis leur **image officielle**, version épinglée,
 # comme Trivy dans `ci.yml` : aucune action tierce de plus à faire confiance.
 jobs:
