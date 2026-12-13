@@ -14,8 +14,12 @@
 
 	let {
 		folder,
-		preview
-	}: { folder: FolderInfo; preview: BookInfo | undefined } = $props();
+		preview,
+		/** Nombre de livres à annoncer, quand la tuile ne montre qu'une part du dossier. */
+		count
+	}: { folder: FolderInfo; preview: BookInfo | undefined; count?: number } = $props();
+
+	const shown = $derived(count ?? folder.count);
 
 	// La couverture de la série est celle de son premier livre qui en a une :
 	// si elle manque (PDF, CBR, archive sans image), la tuile garde un repli
@@ -63,7 +67,7 @@
 				disabled: true,
 				run: async () => {}
 			});
-		} else if (offline.supported) {
+		} else if (offline.supported && sync.online) {
 			if (downloadable.length > 0 && stored.books < downloadable.length) {
 				items.push({
 					id: 'download',
@@ -122,10 +126,10 @@
 	<span class="body">
 		<span class="title">{folder.name}</span>
 		<span class="foot">
-			{#if folder.count === 0}
+			{#if shown === 0}
 				{t('card.noBooks')}
 			{:else}
-				{t('books.count', { count: folder.count })}
+				{t('books.count', { count: shown })}
 			{/if}
 			{#if stored.books > 0}
 				<span class="offline-mark" title={t('card.downloaded')}>

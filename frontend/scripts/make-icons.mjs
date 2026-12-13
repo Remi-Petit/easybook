@@ -75,8 +75,14 @@ function shade(x, y, maskable) {
 	// Deux lignes de texte par page (avant le fond des pages, sinon cachées).
 	for (const line of [0.42, 0.5]) {
 		if (v >= line && v <= line + 0.022) {
-			if ((u >= 0.25 && u <= 0.44) || (u >= 0.56 && u <= 0.75)) return [...ACCENT, 255];
+			if (u >= 0.25 && u <= 0.44) return [...ACCENT, 255];
 		}
+	}
+	// Signet : un ruban doré qui dépasse de la page droite, avec une encoche en V.
+	const half = 0.042;
+	if (Math.abs(u - 0.665) <= half) {
+		const bottom = 0.52 - 0.075 * (1 - Math.abs(u - 0.665) / half);
+		if (v >= 0.33 && v <= bottom) return [...ACCENT, 255];
 	}
 	if (inside(left, u, v) || inside(right, u, v)) return [...PAGE, 255];
 	return [...bg, 255];
@@ -184,9 +190,8 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role=
 	<path d="M408 154 L264 182 L264 382 L408 346 Z" fill="#ecebf2"/>
 	<rect x="243" y="174" width="26" height="216" fill="#e0a54a"/>
 	<rect x="128" y="216" width="96" height="11" rx="5" fill="#e0a54a"/>
-	<rect x="288" y="216" width="96" height="11" rx="5" fill="#e0a54a"/>
 	<rect x="128" y="256" width="96" height="11" rx="5" fill="#e0a54a"/>
-	<rect x="288" y="256" width="96" height="11" rx="5" fill="#e0a54a"/>
+	<path d="M302 190 H336 V284 L319 266 L302 284 Z" fill="#e0a54a"/>
 </svg>
 `;
 writeFileSync(join(target, 'icon.svg'), svg);

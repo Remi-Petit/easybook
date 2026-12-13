@@ -6,6 +6,7 @@
 	import { duplicateContents, duplicateNames, duplicateTitles, unopenable } from '$lib/anomalies';
 	import { formatNumber, t } from '$lib/i18n/state.svelte';
 	import { library } from '$lib/library.svelte';
+	import { sync } from '$lib/offline/sync.svelte';
 
 	let { children } = $props();
 
@@ -48,20 +49,30 @@
 		<p>{t('anomalies.intro')}</p>
 	</section>
 
-	<div class="tabs" role="tablist" aria-label={t('anomalies.title')}>
-		{#each tabs as entry (entry.id)}
-			<a
-				role="tab"
-				id="tab-{entry.id}"
-				href={entry.href}
-				aria-selected={tab === entry.id}
-				aria-controls="panel-{entry.id}"
-			>
-				{t(entry.label)}
-				<span class="tab-count">({formatNumber(entry.count)})</span>
-			</a>
-		{/each}
-	</div>
+	{#if !sync.online}
+		<!-- Les doublons se calculent sur le catalogue complet, qui n'est pas
+		     forcément à jour sur l'appareil : mieux vaut le dire que d'afficher
+		     des chiffres trompeurs. -->
+		<p class="notice offline-unavailable">
+			{t('offline.unavailable')}
+			<a href="/" data-sveltekit-reload>{t('offline.backHome')}</a>
+		</p>
+	{:else}
+		<div class="tabs" role="tablist" aria-label={t('anomalies.title')}>
+			{#each tabs as entry (entry.id)}
+				<a
+					role="tab"
+					id="tab-{entry.id}"
+					href={entry.href}
+					aria-selected={tab === entry.id}
+					aria-controls="panel-{entry.id}"
+				>
+					{t(entry.label)}
+					<span class="tab-count">({formatNumber(entry.count)})</span>
+				</a>
+			{/each}
+		</div>
 
-	{@render children()}
+		{@render children()}
+	{/if}
 </div>

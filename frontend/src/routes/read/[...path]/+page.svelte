@@ -2,12 +2,13 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { bookUrl, rawUrl, readUrl, type BookDetail } from '$lib/api';
+	import { rawUrl, readUrl, type BookDetail } from '$lib/api';
+	import { loadDetail } from '$lib/book-detail';
 	import { folderUrl, nextInSeries, parentOf, previousInSeries } from '$lib/catalog';
 	import { t } from '$lib/i18n/state.svelte';
 	import { library } from '$lib/library.svelte';
 	import { progressOf, setCurrentBook } from '$lib/reading.svelte';
-	import { errorText, problemText } from '$lib/problems';
+	import { problemFromBody, problemText } from '$lib/problems';
 	import ComicReader from '$lib/reader/ComicReader.svelte';
 	import EpubReader from '$lib/reader/EpubReader.svelte';
 	import PdfReader from '$lib/reader/PdfReader.svelte';
@@ -264,15 +265,18 @@
 		error = null;
 		detail = null;
 
-		fetch(bookUrl(path))
-			.then(async (response) => {
-				if (!response.ok) {
-					throw new Error(await errorText(response));
+		// Mémorisé (et souvent déjà préchargé au survol de la carte).
+		loadDetail(path)
+			.then((result) => {
+				if (cancelled) return;
+				if (result.ok) {
+					detail = result.detail;
+					return;
 				}
-				return (await response.json()) as BookDetail;
-			})
-			.then((data) => {
-				if (!cancelled) detail = data;
+				const problem = problemFromBody(result.body);
+				error = problem
+					? problemText(problem)
+					: result.body.trim() || `HTTP ${result.status}`;
 			})
 			.catch((cause) => {
 				if (!cancelled) error = cause instanceof Error ? cause.message : String(cause);

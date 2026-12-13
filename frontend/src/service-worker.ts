@@ -129,11 +129,48 @@ async function navigation(request: Request, url: URL): Promise<Response> {
 			if (cached) return cached;
 		}
 		// 2. l'accueil ou la page « hors ligne », précachés à l'installation.
+		//    Servir le HTML d'une **autre** adresse ici serait pire que rien :
+		//    SvelteKit ne peut pas l'hydrater (URL et données ne se répondent
+		//    pas) et la page resterait inerte. On redirige plutôt vers l'adresse
+		//    de la page hors ligne, où le document est le bon.
 		const shell = await caches.open(SHELL);
-		const fallback = (await shell.match('/offline')) ?? (await shell.match('/'));
-		if (fallback) return fallback;
-		throw new Error('offline');
+		const exact = await shell.match(key);
+		if (exact) return exact;
+		if (key !== '/offline' && (await shell.match('/offline'))) {
+			return Response.redirect('/offline', 302);
+		}
+		return offlinePage();
 	}
+}
+
+/**
+ * Dernier recours : un petit document autonome (sans SvelteKit), quand même la
+ * page hors ligne n'a pas pu être mise de côté (installation faite déconnecté).
+ */
+function offlinePage(): Response {
+	const html = `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hors connexion · easybook</title>
+<style>
+	body { margin: 0; padding: 24px; background: #0f0f13; color: #ecebf2; font: 15px/1.5 system-ui, sans-serif; }
+	h1 { font-size: 20px; }
+	p { color: #a4a3ae; }
+	a { color: #e0a54a; }
+</style>
+</head>
+<body>
+<h1>Page indisponible hors connexion</h1>
+<p>Cette page n’a pas été mise en cache sur cet appareil.</p>
+<p><em>This page is not available offline.</em></p>
+<p><a href="/">Accueil</a> · <a href="/offline">Lecture hors ligne</a></p>
+</body>
+</html>`;
+	return new Response(html, {
+		headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+	});
 }
 
 /** Les requêtes de données de SvelteKit (`/…/__data.json`). */

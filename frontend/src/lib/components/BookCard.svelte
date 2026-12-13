@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { coverUrl, formatBytes, readUrl, type BookInfo } from '$lib/api';
+	import { prefetchBook } from '$lib/book-detail';
 	import { t } from '$lib/i18n/state.svelte';
 	import { isFinished, percentRead } from '$lib/progress';
 	import { canMarkRead, markBook } from '$lib/read-actions';
@@ -49,7 +50,7 @@ import { sync } from '$lib/offline/sync.svelte';	import { notify } from '$lib/to
 			});
 		} else if (downloaded) {
 			items.push({ id: 'undownload', label: t('card.removeDownload'), run: () => removeOffline(book.rel) });
-		} else if (book.readable && offline.supported) {
+		} else if (book.readable && offline.supported && sync.online) {
 			items.push({
 				id: 'download',
 				label: t('card.download'),
@@ -118,10 +119,15 @@ import { sync } from '$lib/offline/sync.svelte';	import { notify } from '$lib/to
 	<!-- Le lien couvre la carte entière ; le menu, posé par-dessus, garde ses clics.
 	     Hors connexion, un lien SvelteKit ne peut pas demander ses données : un
 	     rechargement complet laisse le service worker servir la page en cache. -->
+	<!-- Un survol (ou un appui) prépare déjà le sommaire et la première page :
+	     l'ouverture est presque immédiate. -->
 	<a
 		class="card-hit"
 		href={readUrl(book.rel)}
 		aria-label={book.title}
 		data-sveltekit-reload={sync.online ? undefined : ''}
+		onpointerenter={() => prefetchBook(book.rel)}
+		onpointerdown={() => prefetchBook(book.rel)}
+		onfocus={() => prefetchBook(book.rel)}
 	></a>
 </div>

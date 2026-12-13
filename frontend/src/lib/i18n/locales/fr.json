@@ -117,6 +117,9 @@
 	"help.drop": "Glissez-déposez des fichiers, ou un dossier entier, n’importe où sur la page : ils sont ajoutés au dossier affiché. L’arborescence est conservée.",
 	"help.offline": "Seuls les EPUB, CBZ, CBR et PDF sont repris. Un nom déjà présent n’est jamais écrasé.",
 	"help.pick": "Choisir des fichiers…",
+	"add.open": "Ajouter",
+	"add.files": "Importer des fichiers",
+	"add.directory": "Importer un dossier",
 	"common.create": "Créer",
 	"common.cancel": "Annuler",
 	"common.close": "Fermer",
@@ -143,6 +146,8 @@
 	"card.markUnread": "Marquer comme non lu",
 	"card.markedRead": "Marqué comme lu",
 	"card.markedUnread": "Marqué comme non lu",
+	"card.pinned": "« {title} » ajouté à À regarder plus tard.",
+	"card.unpinned": "« {title} » retiré de À regarder plus tard.",
 	"card.noPages": "Nombre de pages inconnu : impossible de marquer ce livre comme lu",
 	"card.pin": "Épingler",
 	"card.unpin": "Détacher",	"card.noBooks": "aucun livre",
@@ -698,5 +703,12 @@
 	"offline.banner": "Hors connexion — lecture locale disponible.",
 	"offline.install": "Installer easybook",
 	"offline.installHint": "Ajoute easybook à ton écran d’accueil pour l’ouvrir comme une application.",
-	"offline.installed": "easybook est installé sur cet appareil."
+	"offline.installed": "easybook est installé sur cet appareil.",
+	"offline.local": "Sur cet appareil",
+	"offline.localIntro": { "one": "{count} livre disponible hors connexion.", "other": "{count} livres disponibles hors connexion." },
+	"offline.seeAll": "Voir tous les téléchargements",
+	"offline.homeEmpty": "Aucun livre n’est disponible hors connexion. Télécharge un livre quand la connexion revient.",
+	"offline.unavailable": "Cette page n’est pas disponible hors connexion.",
+	"offline.backHome": "Revenir à l’accueil",
+	"offline.offlineNote": "Hors connexion : seuls les livres téléchargés sont accessibles."
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createFolderUrl } from '$lib/api';
+	import { sync } from '$lib/offline/sync.svelte';
 	import { t } from '$lib/i18n/state.svelte';
 	import {
 		accepts,
@@ -33,6 +34,7 @@
 
 	let createDialog = $state<HTMLDialogElement | null>(null);
 	let helpDialog = $state<HTMLDialogElement | null>(null);
+	let addMenu = $state<HTMLDetailsElement | null>(null);
 	let name = $state('');
 	let creating = $state(false);
 	let error = $state<string | null>(null);
@@ -83,6 +85,49 @@
 	/** Dossiers en cours de création avant l'envoi. */
 	let preparing = $state(0);
 	let picker = $state<HTMLInputElement | null>(null);
+	let dirPicker = $state<HTMLInputElement | null>(null);
+
+	/** Referme le menu du « + » avant d'ouvrir une boîte ou un sélecteur. */
+	function closeMenu() {
+		addMenu?.removeAttribute('open');
+	}
+
+	/** Un clic hors du menu le referme. */
+	function outside(event: MouseEvent) {
+		if ((event.target as Element | null)?.closest('.head-menu')) return;
+		closeMenu();
+	}
+
+	/**
+	 * Import d'un dossier choisi dans le sélecteur : `webkitRelativePath` porte
+	 * l'arborescence (`Fullmetal/T01/f01.cbz`), rejouée comme un glisser-déposer.
+	 */
+	async function onPickDirectory(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = Array.from(input.files ?? []);
+		input.value = '';
+
+		const deposits = files.map((file) => ({
+			file,
+			folder: depositFolder(
+				folder,
+				`/${(file as File & { webkitRelativePath?: string }).webkitRelativePath ?? ''}`
+			)
+		}));
+		refuse(
+			deposits.filter((deposit) => !accepts(deposit.file.name)).map((deposit) => deposit.file.name)
+		);
+		const kept = deposits.filter((deposit) => accepts(deposit.file.name));
+		if (kept.length === 0) return;
+
+		preparing += 1;
+		try {
+			await createFolders(foldersOf(kept));
+			enqueueDropped(kept);
+		} finally {
+			preparing -= 1;
+		}
+	}
 
 	function hasFiles(event: DragEvent): boolean {
 		return Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -156,38 +201,74 @@
 	);
 </script>
 
-<svelte:window ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} />
+<svelte:window ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} onclick={outside} />
 
-<div class="head-actions">
-	<button
-		class="icon-btn"
-		type="button"
-		aria-label={isRoot ? t('nav.newFolder') : t('folder.create')}
-		title={isRoot ? t('nav.newFolder') : t('folder.create')}
-		onclick={openCreate}
-	>
-		<!-- Plus : ajouter un dossier ici. -->
-		<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-			<path
-				d="M12 5v14M5 12h14"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.9"
-				stroke-linecap="round"
-			/>
-		</svg>
-	</button>
+{#if sync.online}
+	<div class="head-actions">
+		<!-- Un menu : le « + » ajoute aussi bien un dossier qu'un livre, ou un
+		     dossier entier (le sélecteur de dossier garde son arborescence). -->
+		<details class="menu head-menu" bind:this={addMenu}>
+			<summary
+				class="icon-btn"
+				aria-label={t('add.open')}
+				title={t('add.open')}
+			>
+				<!-- Plus. -->
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+					<path
+						d="M12 5v14M5 12h14"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.9"
+						stroke-linecap="round"
+					/>
+				</svg>
+			</summary>
+			<div class="menu-pop add-pop" role="menu" aria-label={t('add.open')}>
+				<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						closeMenu();
+						openCreate();
+					}}
+				>
+					{isRoot ? t('nav.newFolder') : t('folder.create')}
+				</button>
+				<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						closeMenu();
+						picker?.click();
+					}}
+				>
+					{t('add.files')}
+				</button>
+				<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						closeMenu();
+						dirPicker?.click();
+					}}
+				>
+					{t('add.directory')}
+				</button>
+			</div>
+		</details>
 
-	<button
-		class="icon-btn"
-		type="button"
-		aria-label={t('help.open')}
-		title={t('help.open')}
-		onclick={() => helpDialog?.showModal()}
-	>
-		?
-	</button>
-</div>
+		<button
+			class="icon-btn"
+			type="button"
+			aria-label={t('help.open')}
+			title={t('help.open')}
+			onclick={() => helpDialog?.showModal()}
+		>
+			?
+		</button>
+	</div>
+{/if}
 
 <dialog bind:this={createDialog} class="dialog" onclick={backdrop}>
 	<form class="dialog-body" onsubmit={create}>
@@ -249,6 +330,18 @@
 	accept=".epub,.cbz,.cbr,.pdf"
 	multiple
 	onchange={onPick}
+	tabindex="-1"
+	aria-hidden="true"
+/>
+
+<!-- Import d'un dossier entier : chaque fichier garde son chemin relatif. -->
+<input
+	bind:this={dirPicker}
+	class="visually-hidden"
+	type="file"
+	webkitdirectory
+	multiple
+	onchange={onPickDirectory}
 	tabindex="-1"
 	aria-hidden="true"
 />

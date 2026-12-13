@@ -34,11 +34,17 @@
 		 * l'accueil (poursuite de lecture, nouveautés) — et qui s'efface dès qu'une
 		 * recherche ou un filtre est actif : il ne reste que ses résultats.
 		 */
-		lead
+		lead,
+		/**
+		 * Chemins lisibles sur cet appareil (hors connexion). `undefined` = tout le
+		 * catalogue ; un ensemble vide = rien ne s'affiche.
+		 */
+		only
 	}: {
 		scope: string;
 		categories?: boolean;
 		lead?: Snippet;
+		only?: Set<string>;
 	} = $props();
 
 	let filter = $state('');
@@ -69,11 +75,28 @@
 		types = [];
 	});
 
+	/**
+	 * Ce que l'on a le droit de montrer : tout le catalogue, ou seulement les
+	 * livres présents sur l'appareil (lecture hors connexion).
+	 */
+	const sourceBooks = $derived(
+		only ? library.books.filter((book) => only.has(book.rel)) : library.books
+	);
+	const sourceFolders = $derived(
+		only
+			? library.folders.filter((folder) =>
+					sourceBooks.some(
+						(book) => book.rel === folder.rel || book.rel.startsWith(`${folder.rel}/`)
+					)
+				)
+			: library.folders
+	);
+
 	/** Le niveau, quand on ne cherche rien : ses dossiers puis ses livres. */
-	const current = $derived(level(library.folders, library.books, scope));
+	const current = $derived(level(sourceFolders, sourceBooks, scope));
 
 	/** Le dossier et tout ce qu'il contient : la portée de la recherche. */
-	const scopeBooks = $derived(subtreeBooks(library.books, scope));
+	const scopeBooks = $derived(subtreeBooks(sourceBooks, scope));
 
 	/** Livres qui répondent au texte, avant le filtre de format. */
 	const textMatches = $derived(
@@ -115,7 +138,7 @@
 	 */
 	const foundSeries = $derived.by(() => {
 		if (!query) return current.folders.filter((folder) => allowedFolder(folder.rel));
-		return subtreeFolders(library.folders, scope)
+		return subtreeFolders(sourceFolders, scope)
 			.filter((folder) => parentOf(folder.rel) !== '' && allowedFolder(folder.rel))
 			.map((folder) => ({ folder, score: matchScore(folder.name, query) }))
 			.filter((entry) => entry.score > 0)
@@ -297,7 +320,8 @@
 					{#each series as folder (folder.rel)}
 						<FolderCard
 							{folder}
-							preview={previewBook(library.folders, library.books, folder.rel)}
+							preview={previewBook(sourceFolders, sourceBooks, folder.rel)}
+							count={only ? subtreeBooks(sourceBooks, folder.rel).length : undefined}
 						/>
 					{/each}
 				</div>

@@ -18,6 +18,8 @@ export type Toast = {
 	tone: ToastTone;
 	/** Durée de vie, en millisecondes : c'est aussi celle de la barre. */
 	life: number;
+	/** Page concernée par le message (un clic y mène). */
+	href?: string;
 };
 
 export const toasts = $state({ items: [] as Toast[] });
@@ -35,14 +37,15 @@ let sequence = 0;
  */
 export function notify(
 	title: string,
-	options: { detail?: string; tone?: ToastTone; life?: number } = {}
+	options: { detail?: string; tone?: ToastTone; life?: number; href?: string } = {}
 ): number {
 	const toast: Toast = {
 		id: (sequence += 1),
 		title,
 		detail: options.detail,
 		tone: options.tone ?? 'ok',
-		life: options.life ?? 4000
+		life: options.life ?? 4000,
+		href: options.href
 	};
 
 	toasts.items = [...toasts.items, toast].slice(-MAX);

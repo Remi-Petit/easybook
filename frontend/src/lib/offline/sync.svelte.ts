@@ -69,19 +69,50 @@ export function pendingPositions(): number {
 	return Object.keys(load()).length;
 }
 
+/**
+ * Délai avant d'annoncer « hors connexion ».
+ *
+ * Pendant le chargement d'une page — Wi-Fi qui s'associe, application qu'on
+ * rouvre — `navigator.onLine` vaut faux quelques instants. Afficher le mode
+ * hors ligne à ce moment-là est un faux positif : on laisse au réseau le temps
+ * de revenir, et l'événement `online` annule l'attente.
+ */
+const OFFLINE_GRACE_MS = 1500;
+let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+
+function goOnline(): void {
+	if (offlineTimer !== null) clearTimeout(offlineTimer);
+	offlineTimer = null;
+	sync.online = true;
+}
+
+function goOffline(): void {
+	if (navigator.onLine || offlineTimer !== null || !sync.online) return;
+	offlineTimer = setTimeout(() => {
+		offlineTimer = null;
+		if (!navigator.onLine) sync.online = false;
+	}, OFFLINE_GRACE_MS);
+}
+
 /** Branche la surveillance du réseau et tente un premier envoi. */
 export function startSync(): void {
 	if (!browser || started) return;
 	started = true;
-	sync.online = navigator.onLine;
 	sync.pending = pendingPositions();
+	// Une page qui se charge n'est pas « hors ligne » : le délai tranche.
+	sync.online = true;
+	if (!navigator.onLine) goOffline();
 
 	const wake = () => {
-		sync.online = navigator.onLine;
-		if (navigator.onLine) void flushNow();
+		if (!navigator.onLine) {
+			goOffline();
+			return;
+		}
+		goOnline();
+		void flushNow();
 	};
 	window.addEventListener('online', wake);
-	window.addEventListener('offline', () => (sync.online = false));
+	window.addEventListener('offline', goOffline);
 	window.addEventListener('focus', wake);
 	document.addEventListener('visibilitychange', () => {
 		if (!document.hidden) wake();

@@ -117,6 +117,9 @@
 	"help.drop": "Trascina file, o un’intera cartella, ovunque nella pagina: vengono aggiunti alla cartella mostrata, mantenendo la struttura.",
 	"help.offline": "Sono accettati solo EPUB, CBZ, CBR e PDF. Un nome esistente non viene mai sovrascritto.",
 	"help.pick": "Scegli i file…",
+	"add.open": "Aggiungi",
+	"add.files": "Importa file",
+	"add.directory": "Importa una cartella",
 	"common.create": "Crea",
 	"common.cancel": "Annulla",
 	"common.close": "Chiudi",
@@ -143,6 +146,8 @@
 	"card.markUnread": "Segna come da leggere",
 	"card.markedRead": "Segnato come letto",
 	"card.markedUnread": "Segnato come da leggere",
+	"card.pinned": "«{title}» aggiunto a Guarda più tardi.",
+	"card.unpinned": "«{title}» rimosso da Guarda più tardi.",
 	"card.noPages": "Numero di pagine sconosciuto: impossibile segnarlo come letto",
 	"card.pin": "Fissa",
 	"card.unpin": "Rimuovi",	"card.noBooks": "nessun libro",
@@ -698,5 +703,12 @@
 	"offline.banner": "Offline — lettura locale disponibile.",
 	"offline.install": "Installa easybook",
 	"offline.installHint": "Aggiungi easybook alla schermata iniziale per aprirlo come un’app.",
-	"offline.installed": "easybook è installato su questo dispositivo."
+	"offline.installed": "easybook è installato su questo dispositivo.",
+	"offline.local": "Su questo dispositivo",
+	"offline.localIntro": { "one": "{count} libro disponibile offline.", "other": "{count} libri disponibili offline." },
+	"offline.seeAll": "Vedi tutti i download",
+	"offline.homeEmpty": "Nessun libro è disponibile offline. Scaricane uno quando torna la connessione.",
+	"offline.unavailable": "Questa pagina non è disponibile offline.",
+	"offline.backHome": "Torna alla home",
+	"offline.offlineNote": "Offline: si possono aprire solo i libri scaricati."
 }
