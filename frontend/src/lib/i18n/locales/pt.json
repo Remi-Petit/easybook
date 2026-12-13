@@ -77,7 +77,8 @@
 		"one": "{count} livro",
 		"other": "{count} livros"
 	},
-	"home.title": "A minha biblioteca",
+	"home.title": "Início",
+	"home.browse": "Explorar a biblioteca",
 	"home.in": "em",
 	"home.live": "em tempo real",
 	"home.continue": "Continuar a ler",

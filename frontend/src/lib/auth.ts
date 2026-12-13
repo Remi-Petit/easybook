@@ -180,6 +180,17 @@ export function guardRedirect(
 
 export const sessionUrl = () => `${apiBase()}/api/auth/session`;
 
+/**
+ * Ferme la session et ramène à la connexion.
+ *
+ * Le cookie est effacé par le serveur. Même si l'appel échoue (réseau coupé),
+ * on quitte la page : la session ne doit pas survivre à l'intention de partir.
+ */
+export async function logout(): Promise<void> {
+	await call('POST', '/api/auth/logout');
+	location.assign('/login');
+}
+
 /** Connexion par le fournisseur OIDC ; `next` : où revenir ensuite. */
 export function oidcLoginUrl(next?: string): string {
 	const query = next && safeNext(next) !== '/' ? `?next=${encodeURIComponent(safeNext(next))}` : '';
