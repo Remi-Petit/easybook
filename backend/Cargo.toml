@@ -47,7 +47,7 @@ flate2 = "1"
 # CBR : archive RAR. Le crate embarque les sources C++ d'unrar et les compile
 # (voir backend/Dockerfile : `g++`/`make` requis à la construction).
 unrar = "0.5"
-hayro = "0.9"
+hayro = "0.10"
 # PDF : compter les pages sans lire le fichier en entier (voir `formats::pdf`).
 memmap2 = "0.9"
 jpeg-decoder = { version = "0.3", default-features = false }
