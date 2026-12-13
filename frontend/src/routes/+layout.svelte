@@ -4,7 +4,7 @@
 	import { dev } from '$app/environment';
 	import { start } from '$lib/library.svelte';
 	import { applyLocale } from '$lib/i18n/state.svelte';
-	import { startOffline } from '$lib/offline/store.svelte';
+	import { startOffline, precacheShell } from '$lib/offline/store.svelte';
 	import { startSync } from '$lib/offline/sync.svelte';
 	import { startInstall } from '$lib/install.svelte';
 	import type { Session } from '$lib/auth';
@@ -26,7 +26,16 @@
 
 		// Application installable : le service worker garde la coquille et les
 		// livres téléchargés, la file de lecture repart au retour du réseau.
-		if (!dev && 'serviceWorker' in navigator) {
+		if (dev) {
+			// Un build de production servi sur la même origine laisse une
+			// registration et ses caches : `bun run dev` ne doit pas être piloté
+			// par les pages et modules d'un autre build.
+			if ('serviceWorker' in navigator) {
+				void navigator.serviceWorker
+					.getRegistrations()
+					.then((registrations) => Promise.all(registrations.map((r) => r.unregister())));
+			}
+		} else if ('serviceWorker' in navigator) {
 			void navigator.serviceWorker.register('/service-worker.js').catch(() => {
 				// Un navigateur sans service worker (ou un contexte non sécurisé)
 				// laisse simplement l'application en ligne.
@@ -35,6 +44,17 @@
 		void startOffline();
 		startSync();
 		startInstall();
+	});
+
+	// `/` et `/offline` ne peuvent être mis en cache qu'une fois la session
+	// ouverte : à l'installation du service worker, l'utilisateur est sur
+	// `/login` et les deux pages répondent par une redirection.
+	let precachedFor: string | null = null;
+	$effect(() => {
+		const user = data.session.user;
+		if (dev || !user || precachedFor === user.id) return;
+		precachedFor = user.id;
+		void precacheShell();
 	});
 </script>
 
