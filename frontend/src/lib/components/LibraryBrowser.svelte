@@ -30,6 +30,12 @@
 		/** Les sous-dossiers sont les catégories de la bibliothèque (racine). */
 		categories = false,
 		/**
+		 * Affiche le niveau en parcours (catégories puis livres) à côté du `lead`.
+		 * L'accueil s'en passe : il ne garde que ses rangées tant qu'on ne cherche
+		 * rien, et les deux groupes n'apparaissent qu'une fois un filtre posé.
+		 */
+		browse = true,
+		/**
 		 * Ce qui s'intercale entre la barre et les résultats — les rangées de
 		 * l'accueil (poursuite de lecture, nouveautés) — et qui s'efface dès qu'une
 		 * recherche ou un filtre est actif : il ne reste que ses résultats.
@@ -43,6 +49,7 @@
 	}: {
 		scope: string;
 		categories?: boolean;
+		browse?: boolean;
 		lead?: Snippet;
 		only?: Set<string>;
 	} = $props();
@@ -309,7 +316,7 @@
 		<p class="notice">
 			{query ? t('search.noMatchAny', { query: filter }) : t('search.noMatchFilters')}
 		</p>
-	{:else}
+	{:else if browse || narrowing}
 		{#if series.length > 0}
 			<section class="group">
 				<h2>
