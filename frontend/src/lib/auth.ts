@@ -178,8 +178,6 @@ export function guardRedirect(
 
 // ── Adresses ─────────────────────────────────────────────────────────────
 
-export const sessionUrl = () => `${apiBase()}/api/auth/session`;
-
 /**
  * Ferme la session et ramène à la connexion.
  *
@@ -242,13 +240,18 @@ export async function call<T = undefined>(
  * Session de la requête en cours, lue côté serveur avec le cookie du navigateur.
  * Une API injoignable donne « personne » : la page de connexion s'affiche.
  *
+ * `base` est l'adresse absolue de l'API : le serveur la déduit de son
+ * environnement (port du `.env`), puisque le navigateur, lui, reste sur son
+ * origine — voir `$lib/server/api-base.ts`.
+ *
  * `origin` recopie l'adresse vue par le navigateur : l'API consultée sur la
  * boucle locale (`127.0.0.1:8091`) croirait sinon que le site tourne sur une
  * adresse IP — où WebAuthn refuse les passkeys. Seul l'hôte compte ici.
  */
 export async function loadSession(
 	cookie: string | null,
-	origin?: { host?: string | null; proto?: string }
+	origin?: { host?: string | null; proto?: string },
+	base: string = apiBase()
 ): Promise<Session> {
 	const headers: Record<string, string> = {};
 	if (cookie) headers.cookie = cookie;
@@ -256,7 +259,7 @@ export async function loadSession(
 	const proto = origin?.proto?.replace(/:$/, '');
 	if (proto === 'http' || proto === 'https') headers['x-forwarded-proto'] = proto;
 	try {
-		const response = await fetch(sessionUrl(), {
+		const response = await fetch(`${base}/api/auth/session`, {
 			headers: Object.keys(headers).length > 0 ? headers : undefined
 		});
 		if (!response.ok) return NO_SESSION;
