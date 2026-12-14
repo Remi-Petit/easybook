@@ -134,7 +134,16 @@ COPY --from=frontend --chown=node:node /build/build /app/build
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# Un dossier de travail Windows (`core.autocrlf=true`) livre le script en CRLF :
+# le noyau lit alors un shebang `#!/bin/bash\r`, ne trouve pas l'interpréteur et
+# le conteneur boucle sur « exec /usr/local/bin/docker-entrypoint.sh: no such
+# file or directory ». Le `.gitattributes` du dépôt impose LF ; ce `sed` couvre
+# en plus les sources obtenues autrement (archive ZIP, `git archive`).
+RUN sed -i 's/\r$//' \
+        /usr/local/bin/docker-entrypoint.sh \
+        /etc/nginx/nginx.conf \
+        /etc/nginx/security-headers.conf \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Trois process, donc trois jeux de variables — et **pas** un `PORT` commun :
 # le serveur SvelteKit lit `PORT`/`HOST`, l'API Rust aussi. Le superviseur
