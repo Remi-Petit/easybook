@@ -1,0 +1,27 @@
+# Fins de ligne : **LF** dans tout le dépôt.
+#
+# Sans cette règle, un `core.autocrlf=true` (Windows) restitue les fichiers en
+# CRLF. `scripts/docker-entrypoint.sh` est alors copié tel quel dans l'image, et
+# le noyau lit un shebang `#!/bin/bash\r` : il ne trouve pas l'interpréteur et
+# Docker répond « exec /usr/local/bin/docker-entrypoint.sh: no such file or
+# directory ». Même piège pour les fichiers de configuration lus par nginx.
+* text=auto eol=lf
+
+# Fichiers binaires : aucune conversion.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.pdf binary
+*.epub binary
+*.cbz binary
+
+# Scripts Windows : CRLF (cmd.exe et PowerShell les attendent ainsi).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
