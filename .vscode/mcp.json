@@ -1,0 +1,49 @@
+// MCP du projet easybook : piloter un appareil Android (émulateur ou téléphone)
+// pour tester le PWA easybook.
+//
+// Configuration portable : chaque serveur est lancé avec `npx`, sans rien
+// installer globalement (Node.js et npm requis). Les variables d'environnement
+// du système (ANDROID_HOME, `adb` dans le PATH) sont héritées automatiquement.
+//
+// Si un serveur du même nom existe dans la configuration MCP utilisateur de
+// VS Code, cette entrée de projet le remplace ; aucune install globale n'est
+// nécessaire et rien ne double.
+//
+// Prérequis et déroulé des tests : `.github/skills/local/pwa-mobile-testing`.
+{
+	"servers": {
+		// Pilote principal : `argent` (Software Mansion). `describe` lit le DOM de
+		// Chrome, `screenshot`, `await-ui-element`, `screenshot-diff`, et les outils
+		// debugger/CDP pour inspecter service worker et caches.
+		// Télémétrie coupée via DO_NOT_TRACK.
+		"argent": {
+			"type": "stdio",
+			"command": "npx",
+			"args": [
+				"-y",
+				"@swmansion/argent@latest",
+				"mcp"
+			],
+			"env": {
+				"DO_NOT_TRACK": "1"
+			}
+		},
+		// Second : `agent-device` (Callstack). Sessions, refs @eN, diffs après
+		// action et assertions (`is`, `wait text`, `find text ... exists`) pour
+		// rejouer un parcours.
+		// Aucune télémétrie dans le paquet ; DO_NOT_TRACK posé par principe.
+		"agent-device": {
+			"type": "stdio",
+			"command": "npx",
+			"args": [
+				"-y",
+				"agent-device@latest",
+				"mcp"
+			],
+			"env": {
+				"AGENT_DEVICE_NO_UPDATE_NOTIFIER": "1",
+				"DO_NOT_TRACK": "1"
+			}
+		}
+	}
+}

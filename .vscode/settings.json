@@ -1,0 +1,12 @@
+{
+	// Les skills sont rangés par catégorie dans `.github/skills/<catégorie>/<skill>/SKILL.md`.
+	// VS Code ne découvre par défaut que `.github/skills/<skill>/SKILL.md` (un
+	// niveau) : sans cette liste, les skills des sous-dossiers ne seraient pas
+	// chargés. Chaque entrée pointe vers un dossier dont les enfants directs
+	// contiennent un SKILL.md.
+	"chat.agentSkillsLocations": {
+		".github/skills": true,
+		".github/skills/awesome-copilot": true,
+		".github/skills/local": true
+	}
+}

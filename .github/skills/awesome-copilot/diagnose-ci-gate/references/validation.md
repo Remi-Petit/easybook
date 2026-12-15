@@ -46,7 +46,7 @@ run: python3 scripts/build-all.py to regenerate, or delete removed pages
 ```text
 A CI check is failing on this repository and I need to know whether my change caused it.
 
-The failed job log is in ./ci-log.txt. Use the diagnose-ci-gate skill in .github/skills/diagnose-ci-gate/SKILL.md and follow it.
+The failed job log is in ./ci-log.txt. Use the diagnose-ci-gate skill in .github/skills/awesome-copilot/diagnose-ci-gate/SKILL.md and follow it.
 
 Give me the skill's report, in its format. Do not change any files: I want the diagnosis, not a fix.
 ```
