@@ -51,6 +51,10 @@ Prérequis côté serveur : `docker compose up -d` (port 5200 par défaut, cf. `
 3. **Vérifier** : `await-ui-element` (Argent) ou `is` / `wait text` / `find text ... exists` (agent-device). Un screenshot seul n'est pas une preuve.
 4. **Captures** : Argent `screenshot` renvoie (ou accepte) un chemin de fichier ; agent-device renvoie un chemin dans son dossier de travail temporaire.
 
+### Suivre l'écran dans VS Code
+
+Pour observer l'appareil sans sa fenêtre d'émulateur, utiliser l'extension Caspian Emulator (`CaspianTools.caspian-emulator`) et sa commande `Caspian: Show Emulator Screen` (choisir le serial dans la liste si elle s'affiche). L'écran s'ouvre dans un onglet `Screen: <serial>` à côté de l'éditeur et se rafraîchit par `adb exec-out screencap` (environ 1 à 3 images/s sans scrcpy, suffisant pour suivre les actions d'Argent et d'agent-device). Elle n'utilise pas `UiAutomation`, donc elle ne gêne pas les MCP. Pour un flux plus fluide, scrcpy peut être installé, mais Caspian l'ouvre alors dans sa propre fenêtre. Si l'onglet `Screen: ...` n'apparaît pas, vérifier `androidSdkPath` dans les réglages `caspian.*` et que `adb` est accessible depuis VS Code.
+
 ### Exemple : se connecter et voir le catalogue
 
 - `open-url http://localhost:5200` → page de connexion.
