@@ -30,6 +30,11 @@
 	/** Une ligne de nouveautés par catégorie : ses livres les plus récents. */
 	const novelties = $derived(noveltyRails(library.folders, library.books, NOVELTIES));
 
+	// Un serveur injoignable compte comme hors ligne, même si le navigateur
+	// reste connecté au Wi-Fi : sa WebSocket est tombée, donc les livres non
+	// téléchargés ne s'ouvriront pas.
+	const connected = $derived(sync.online && library.status !== 'offline');
+
 	// Hors connexion, l'accueil ne montre **que** ce qui est lisible sur
 	// l'appareil : les séries dont plusieurs tomes sont téléchargés, puis les
 	// livres seuls.
@@ -50,11 +55,11 @@
 	<section class="intro">
 		<div class="intro-head">
 			<h1>{t('home.title')}</h1>
-			{#if sync.online}
+			{#if connected}
 				<Add folder="" />
 			{/if}
 		</div>
-		{#if sync.online}
+		{#if connected}
 			<p>
 				{t('books.count', { count: library.total })}
 				· {t('home.in')} <code>books/</code>, {t('home.live')}
@@ -64,7 +69,7 @@
 		{/if}
 	</section>
 
-	{#if !sync.online}
+	{#if !connected}
 		{#if offline.items.length === 0}
 			<p class="notice">
 				{t('offline.homeEmpty')}

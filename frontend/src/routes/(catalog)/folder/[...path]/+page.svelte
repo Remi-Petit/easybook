@@ -26,6 +26,10 @@
 	const loaded = $derived(library.books.length > 0 || library.folders.length > 0);
 	const missing = $derived(loaded && !folder);
 
+	// Un serveur injoignable compte comme hors ligne, même si le navigateur
+	// reste connecté : voir l'accueil pour la règle complète.
+	const connected = $derived(sync.online && library.status !== 'offline');
+
 	// Hors connexion, un niveau ne montre que les livres de son sous-arbre qui
 	// sont téléchargés : afficher une catégorie entière donnerait des liens qui
 	// ne mènent nulle part.
@@ -62,7 +66,7 @@
 	<section class="intro">
 		<div class="intro-head">
 			<h1>{folder?.name ?? crumbs.at(-1)?.name ?? ''}</h1>
-			{#if rel && sync.online}<Add folder={rel} />{/if}
+			{#if rel && connected}<Add folder={rel} />{/if}
 		</div>
 		<p>
 			{#if folder}
@@ -77,7 +81,7 @@
 			{t('folder.missing')}
 			<a href={parent ? folderUrl(parent) : '/'}>{t('folder.back')}</a>
 		</p>
-	{:else if !sync.online && available.length === 0}
+	{:else if !connected && available.length === 0}
 		<p class="notice offline-unavailable">
 			{t('offline.unavailable')}
 			<a href="/" data-sveltekit-reload>{t('offline.backHome')}</a>
@@ -85,6 +89,6 @@
 	{:else if current.folders.length === 0 && current.books.length === 0}
 		<p class="notice">{t('folder.empty')}</p>
 	{:else}
-		<LibraryBrowser scope={rel} only={sync.online ? undefined : downloaded} />
+		<LibraryBrowser scope={rel} only={connected ? undefined : downloaded} />
 	{/if}
 </div>

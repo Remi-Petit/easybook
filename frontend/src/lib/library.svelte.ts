@@ -117,7 +117,10 @@ function connect(): void {
 		retry = null;
 	}
 
-	library.status = 'connecting';
+	// Pendant les tentatives de reconnexion, rester `offline` plutôt que
+	// repasser par `connecting` : sinon l'interface croirait le serveur revenu
+	// à chaque essai, puis retomberait hors ligne.
+	if (library.status !== 'offline') library.status = 'connecting';
 	const ws = new WebSocket(wsUrl());
 	socket = ws;
 
