@@ -1236,8 +1236,10 @@ code {
 	}
 }
 
-/* Couverture : ratio d'un livre, l'image remplit le cadre sans le déformer. */
-.cover {
+/* Couverture : ratio d'un livre, l'image remplit le cadre sans le déformer.
+   Limité aux cartes du catalogue : un chapitre EPUB peut avoir lui aussi une
+   classe `cover`, qui ne doit pas recevoir ce cadre. */
+.card > .cover {
 	position: relative;
 	display: block;
 	aspect-ratio: 2 / 3;
@@ -1245,7 +1247,7 @@ code {
 	border-bottom: 1px solid var(--line);
 }
 
-.cover img {
+.card > .cover img {
 	display: block;
 	width: 100%;
 	height: 100%;
@@ -1270,7 +1272,7 @@ code {
 }
 
 /* Série : livres terminés sur le total, en haut à droite de la couverture. */
-.cover-badge {
+.card .cover-badge {
 	position: absolute;
 	top: 8px;
 	right: 8px;
@@ -1896,6 +1898,38 @@ code {
 	height: auto;
 }
 
+/* Un chapitre EPUB est rendu dans son propre document : ses feuilles de style
+   (souvent noires sur blanc) ne s'appliquent pas à l'application, et les
+   styles globaux du catalogue ne déforment pas le livre. */
+.epub-frame {
+	display: block;
+	width: 100%;
+	max-width: 44rem;
+	height: 100%;
+	margin: 0 auto;
+	border: 0;
+	color-scheme: light;
+	background: #fff;
+}
+
+/* Page EPUB faite d'une seule image : elle occupe tout l'écran comme une
+   planche de bande dessinée. */
+.epub-image-page {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+}
+
+.epub-image-page img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
 .prose h1,
 .prose h2,
 .prose h3 {
@@ -2377,8 +2411,8 @@ code {
 		padding-left: max(14px, env(safe-area-inset-left, 0px));
 	}
 
-	/* Seul l'auteur cède sa place : sur un téléphone, les réglages de lecture, le
-	   téléchargement et le plein écran doivent rester à portée du pouce. */
+	/* Seul l'auteur cède sa place : sur un téléphone, les réglages de lecture et
+	   le téléchargement doivent rester à portée du pouce. */
 	.reader-sub:not(.icon) {
 		display: none;
 	}
@@ -3264,6 +3298,14 @@ code {
 	background: var(--panel);
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
+}
+
+.app-version {
+	display: none;
+	margin: 14px 4px 0;
+	font-size: 12.5px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
 }
 
 .table-pad {
@@ -4826,13 +4868,15 @@ a.link-more {
 	}
 
 	/* En-tête du lecteur : les icônes gardent leur place et prennent 36 px. Les
-	   raccourcis clavier, eux, ne servent à rien au doigt. */
+	   raccourcis clavier, eux, ne servent à rien au doigt. Le plein écran est
+	   automatique quand les paramètres sont masqués : son bouton est inutile. */
 	.reader-sub.icon {
 		width: 36px;
 		height: 36px;
 	}
 
-	.reader-sub.icon.help {
+	.reader-sub.icon.help,
+	.reader-sub.icon.fullscreen {
 		display: none;
 	}
 
@@ -4858,6 +4902,11 @@ a.link-more {
 }
 
 @media (max-width: 1024px) {
+	/* La version de l'application n'est utile que dans la PWA mobile. */
+	.app-version {
+		display: block;
+	}
+
 	/* Une seule colonne : plus de barre latérale à gauche, un bandeau en haut
 	   (marque + langue) et les onglets en bas, comme une application. */
 	.shell {

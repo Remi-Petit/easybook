@@ -4,7 +4,7 @@
 // testable. Le magasin (`store.svelte.ts`) se contente d'exécuter le plan.
 
 import {
-	chapterUrl,
+	bundleUrl,
 	coverUrl,
 	pageUrl,
 	rawUrl,
@@ -39,27 +39,14 @@ export function comicFiles(
 	return Array.from({ length: count }, (_, index) => pageUrl(rel, index, modified, width));
 }
 
-/**
- * Ressources d'un chapitre EPUB (`/api/asset?path=…&inner=…`).
- *
- * Le serveur réécrit déjà les URL du chapitre vers cette adresse, y compris
- * dans les blocs `<style>` : il suffit donc de les retrouver dans le HTML.
- * Les adresses absolues (API sur une autre origine) sont acceptées telles
- * quelles.
- */
-export function assetUrls(html: string): string[] {
-	const found = html.match(/(?:https?:\/\/[^\s"'<>()]+)?\/api\/asset\?[^\s"'<>()]+/g) ?? [];
-	return [...new Set(found.map((url) => url.replace(/&amp;/g, '&')))];
-}
-
-/** Les fichiers « autonomes » d'un livre : ce qui n'est ni couverture ni page HTML. */
+/** Les fichiers d'un livre : soit chaque page, soit le fichier entier, soit le paquet préparé par le serveur. */
 export type BookPlan =
 	/** Une planche par page, à télécharger d'emblée. */
 	| { kind: 'pages'; urls: string[] }
-	/** Les chapitres ; leurs ressources seront découvertes en les lisant. */
-	| { kind: 'chapters'; urls: string[] }
-	/** Le fichier entier (PDF). */
-	| { kind: 'raw'; urls: string[] };
+	/** Le fichier entier (PDF, CBZ, EPUB). */
+	| { kind: 'raw'; urls: string[] }
+	/** Un paquet ZIP préparé par le serveur (CBR). */
+	| { kind: 'bundle'; urls: string[] };
 
 /** Plan de téléchargement d'un livre, d'après son détail. */
 export function bookPlan(
@@ -67,13 +54,17 @@ export function bookPlan(
 	detail: BookDetail,
 	width = OFFLINE_PAGE_WIDTH
 ): BookPlan {
-	if (detail.format === 'pdf') return { kind: 'raw', urls: [rawUrl(book.rel)] };
-	if (detail.format === 'epub') {
-		const chapters = detail.chapters ?? [];
-		return {
-			kind: 'chapters',
-			urls: chapters.map((chapter) => chapterUrl(book.rel, chapter.index))
-		};
+	// Un CBR est un RAR, que le navigateur ne sait pas ouvrir. Le serveur en
+	// fait un paquet ZIP de planches réduites (option 2), que le lecteur local
+	// sait ensuite extraire comme un CBZ.
+	if (detail.format === 'cbr') {
+		return { kind: 'bundle', urls: [bundleUrl(book.rel, book.modified, width)] };
+	}
+	// PDF, CBZ et EPUB sont téléchargés en un seul fichier : le lecteur PDF lit
+	// les PDF, et l'interface sait ouvrir les ZIP des CBZ et des EPUB (voir
+	// `archive.ts` et `rewrite.ts`).
+	if (detail.format === 'pdf' || detail.format === 'cbz' || detail.format === 'epub') {
+		return { kind: 'raw', urls: [rawUrl(book.rel)] };
 	}
 	const pages = detail.pages ?? book.pages ?? 0;
 	return { kind: 'pages', urls: comicFiles(book.rel, pages, book.modified, width) };

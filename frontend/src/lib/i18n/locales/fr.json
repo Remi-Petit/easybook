@@ -664,6 +664,7 @@
 	"users.sessions.revokeAllTitle": "Fermer toutes les sessions ?",
 	"users.sessions.revokeAllBody": "Toutes les sessions de ce compte seront fermées : la personne devra se reconnecter.",
 	"users.sessions.revokeAllSelf": "Toutes les autres sessions de ce compte seront fermées ; celle-ci reste ouverte.",
+	"users.version": "Version {version}",
 	"auth.error.cannot_close_current": "Pour fermer votre propre session, utilisez « Se déconnecter ».",
 	"nav.offline": "Hors ligne",
 	"card.download": "Télécharger hors ligne",

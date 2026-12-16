@@ -21,7 +21,8 @@
 //! | `GET /api/chapter?path=&index=` | document d'un chapitre (HTML réécrit) |
 //! | `GET /api/asset?path=&inner=` | ressource interne (image, CSS, police) |
 //! | `GET /api/page?path=&index=` | page d'une bande dessinée (image) |
-//! | `GET /api/raw?path=` | fichier tel quel (PDF, EPUB) |
+//! | `GET /api/raw?path=` | fichier tel quel (PDF, EPUB, CBZ) |
+//! | `GET /api/bundle?path=&w=` | paquet hors ligne d'une bande dessinée (ZIP de planches) |
 //! | `POST /api/folder` | crée une catégorie (ou une série dans un dossier) |
 //! | `PUT /api/book?folder=&name=` | dépose un livre (corps = le fichier) |
 //! | `GET /ws` | avis `{"etag"}` à chaque changement du dossier (recharger `/api/books`) |
@@ -29,7 +30,8 @@
 use crate::auth::{self, AuthState};
 use crate::formats::{self, Format};
 use crate::{
-    config, library, perf_history, progress, readings, resize, rewrite, storage, thumbnail, write,
+    bundle, config, library, perf_history, progress, readings, resize, rewrite, storage, thumbnail,
+    write,
 };
 use axum::body::Bytes;
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
@@ -125,6 +127,8 @@ pub struct AppState {
     reads: Arc<Semaphore>,
     /// Réductions de planches en cours (`resize.max_concurrent`).
     resizes: Arc<Semaphore>,
+    /// Une génération de paquet hors ligne à la fois : elle utilise tous les CPU.
+    bundles: Arc<tokio::sync::Mutex<()>>,
     /// Comptes et sessions ; `None` : l'API reste ouverte (voir [`crate::auth`]).
     auth: Option<Arc<AuthState>>,
     /// Historique des performances ; `None` : enregistrement désactivé.
@@ -152,6 +156,7 @@ impl AppState {
             refresh: Arc::new(tokio::sync::Mutex::new(())),
             reads: Arc::new(Semaphore::new(config::limits().max_concurrent_reads)),
             resizes: Arc::new(Semaphore::new(config::resize().max_concurrent)),
+            bundles: Arc::new(tokio::sync::Mutex::new(())),
             auth: None,
             history: None,
             broadcasts: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -255,6 +260,11 @@ impl AppState {
     /// Dossier du cache disque des couvertures.
     pub fn cache_dir(&self) -> PathBuf {
         self.cache_dir.as_ref().clone()
+    }
+
+    /// Dossier des paquets hors ligne, à côté du cache des couvertures.
+    pub fn bundle_dir(&self) -> PathBuf {
+        self.root.join(".easybook/offline")
     }
 
     /// Dossier des bases, quand `EASYBOOK_DATA_DIR` est monté.
@@ -370,6 +380,7 @@ pub fn routes(state: AppState) -> Router {
         .route("/api/asset", get(get_asset))
         .route("/api/page", get(get_page))
         .route("/api/raw", get(get_raw))
+        .route("/api/bundle", get(get_bundle))
         // Historique de lecture : la position du lecteur, et ce qu'en voit un
         // administrateur. Le préfixe `/api/admin/` suffit à exiger le rôle.
         .route(
@@ -959,6 +970,67 @@ async fn get_page(
         Ok(Err(problem)) => (StatusCode::NOT_FOUND, Json(problem)).into_response(),
         Err(e) => internal_error(e).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct BundleQuery {
+    path: String,
+    /// Largeur des planches du paquet (par défaut [`bundle::DEFAULT_WIDTH`]).
+    #[serde(default)]
+    w: Option<u32>,
+}
+
+/// `GET /api/bundle?path=&w=` — paquet hors ligne d'une bande dessinée.
+///
+/// Le serveur prépare le paquet une seule fois (ZIP de planches redimensionnées
+/// et `manifest.json`), puis le garde en cache sous `.easybook/offline/`. Les
+/// CBR passent par ici : le navigateur ne sait pas lire un RAR, mais il extrait
+/// les planches de ce ZIP localement. Le générateur lit l'archive une seule
+/// fois et redimensionne par lots avec Rayon.
+async fn get_bundle(
+    State(state): State<AppState>,
+    Query(query): Query<BundleQuery>,
+    request: Request,
+) -> Response {
+    let root = state.root();
+    let Some(path) = file_in(&root, &query.path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(format) = formats::resolve(&path, &query.path) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(formats::Problem::new("api.unknown-format")),
+        )
+            .into_response();
+    };
+    let settings = config::resize();
+    let requested = query.w.unwrap_or(bundle::DEFAULT_WIDTH).max(1);
+    let width = resize::snap(requested, &settings.widths).unwrap_or(requested);
+    let rel = query.path.clone();
+    let cache_dir = state.bundle_dir();
+
+    // Une seule génération à la fois : chaque paquet mobilise tous les CPU.
+    let _guard = state.bundles.lock().await;
+    let built = tokio::task::spawn_blocking(move || {
+        bundle::ensure(&path, &rel, format, &cache_dir, width, &settings)
+    })
+    .await;
+
+    let bundle_path = match built {
+        Ok(Ok(path)) => path,
+        Ok(Err(problem)) => return (StatusCode::NOT_FOUND, Json(problem)).into_response(),
+        Err(error) => return internal_error(error).into_response(),
+    };
+
+    let Ok(served) = ServeFile::new(&bundle_path).oneshot(request).await;
+    let mut response = served.into_response();
+    if !response.status().is_success() {
+        return response;
+    }
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, "application/zip".parse().unwrap());
+    headers.insert(header::CACHE_CONTROL, "no-cache".parse().unwrap());
+    response
 }
 
 #[derive(Deserialize)]

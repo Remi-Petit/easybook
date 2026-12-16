@@ -24,6 +24,7 @@ pub mod alloc;
 pub mod api;
 pub mod archive;
 pub mod auth;
+pub mod bundle;
 pub mod config;
 pub mod formats;
 pub mod library;

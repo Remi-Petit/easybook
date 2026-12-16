@@ -8,6 +8,7 @@
 //! parcourt les en-têtes pour lister les pages, puis on refait un passage pour
 //! extraire celle qu'on veut.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -80,6 +81,50 @@ pub fn page(path: &Path, index: usize) -> Result<(String, Vec<u8>), Problem> {
         Container::Zip => zip_page(path, &target),
         Container::Rar => rar_page(path, &target),
     }
+}
+
+/// Parcourt les planches dans l'ordre de lecture, en une seule passe sur
+/// l'archive.
+///
+/// Un RAR est séquentiel : redemander chaque planche par [`page`] ferait
+/// relire l'archive depuis le début à chaque fois. Le ZIP garde son annuaire en
+/// mémoire et sert chaque entrée par son nom.
+pub fn each_page(
+    path: &Path,
+    visit: &mut dyn FnMut(usize, String, Vec<u8>) -> Result<(), Problem>,
+) -> Result<(), Problem> {
+    let names = cached_pages(path)?;
+    match container(path)? {
+        Container::Zip => {
+            let mut zip = archive::open(path)?;
+            for (index, name) in names.iter().enumerate() {
+                let bytes = archive::read_named(&mut zip, name)
+                    .ok_or_else(|| Problem::with("comic.page-missing", "name", name.clone()))?;
+                visit(index, name.clone(), bytes)?;
+            }
+        }
+        Container::Rar => {
+            let mut indices = HashMap::with_capacity(names.len());
+            for (index, name) in names.iter().enumerate() {
+                indices.entry(name.clone()).or_insert(index);
+            }
+            let mut archive = rar_open(path)?;
+            while let Some(header) = archive.read_header().map_err(rar_error)? {
+                let name = normalize_entry(&header.entry().filename.to_string_lossy());
+                if header.entry().is_file()
+                    && is_image(&name)
+                    && let Some(index) = indices.get(&name).copied()
+                {
+                    let (bytes, next) = header.read().map_err(rar_error)?;
+                    visit(index, name, bytes)?;
+                    archive = next;
+                } else {
+                    archive = header.skip().map_err(rar_error)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Listes de planches gardées : lister et trier les milliers d'entrées d'un gros
@@ -373,5 +418,23 @@ mod tests {
     fn page_out_of_range_is_an_error() {
         let (_dir, path) = zip_with(&[("p1.jpg", b"x")], "c.cbz");
         assert!(page(&path, 4).is_err());
+    }
+
+    #[test]
+    fn each_page_visits_pages_in_reading_order() {
+        let (_dir, path) = zip_with(&[("p10.jpg", b"10"), ("p2.jpg", b"2")], "c.cbz");
+        let mut seen = Vec::new();
+        each_page(&path, &mut |index, name, bytes| {
+            seen.push((index, name, bytes));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            vec![
+                (0, "p2.jpg".to_string(), b"2".to_vec()),
+                (1, "p10.jpg".to_string(), b"10".to_vec()),
+            ]
+        );
     }
 }

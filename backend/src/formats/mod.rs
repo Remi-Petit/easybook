@@ -143,6 +143,29 @@ pub trait BookFormat: Send + Sync {
     fn page(&self, _path: &Path, _index: usize) -> Result<(String, Vec<u8>), Problem> {
         Err(Problem::with("formats.no-pages", "format", self.id()))
     }
+
+    /// `true` si ce format peut être extrait en planches une à une, ce qui
+    /// permet au serveur de fabriquer un paquet hors ligne.
+    fn paginated(&self) -> bool {
+        false
+    }
+
+    /// Parcourt toutes les planches dans l'ordre de lecture.
+    ///
+    /// Les formats dont l'archive est séquentielle (RAR) remplacent ce parcours
+    /// par une seule passe ; sinon, chaque [`Self::page`] peut rouvrir l'archive.
+    fn each_page(
+        &self,
+        path: &Path,
+        visit: &mut dyn FnMut(usize, String, Vec<u8>) -> Result<(), Problem>,
+    ) -> Result<(), Problem> {
+        let count = self.pages(path)?.unwrap_or(0);
+        for index in 0..count {
+            let (name, bytes) = self.page(path, index)?;
+            visit(index, name, bytes)?;
+        }
+        Ok(())
+    }
 }
 
 /// Registre : le module qui sait ouvrir ce format.

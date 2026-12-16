@@ -36,6 +36,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 jpeg-encoder = { version = "0.7", features = ["simd"] }
 # Réduction des planches (SIMD) : `imageops::resize` de `image` dominait le CPU.
 fast_image_resize = "6"
+# Paquets hors ligne : parallélisme de données pour redimensionner les planches,
+# avec un pool dimensionné automatiquement sur les CPU disponibles.
+rayon = "1"
 # PDF : extraction de l'image de la première page (couverture). `lopdf` est du
 # Rust pur : la mise en page n'est pas rendue, mais un scan ou une planche est
 # une image embarquée, et c'est de celle-là qu'on tire la vignette.

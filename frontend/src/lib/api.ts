@@ -222,6 +222,18 @@ export function pageUrl(
 }
 export const rawUrl = (rel: string) => apiUrl('/api/raw', { path: rel });
 
+/**
+ * Paquet hors ligne d'une bande dessinée, préparé et mis en cache par le
+ * serveur : un ZIP de planches redimensionnées, que le navigateur sait lire
+ * même quand le livre d'origine est un RAR (CBR).
+ */
+export function bundleUrl(rel: string, modified?: number | null, width?: number): string {
+	const params: Record<string, string | number> = { path: rel };
+	if (modified) params.v = modified;
+	if (width) params.w = width;
+	return apiUrl('/api/bundle', params);
+}
+
 /** Taille lisible (`12,4 Mo` en français, `12.4 MB` en anglais). */
 export function formatBytes(size: number): string {
 	if (size < 1024) return `${formatNumber(size)} ${t('size.bytes')}`;

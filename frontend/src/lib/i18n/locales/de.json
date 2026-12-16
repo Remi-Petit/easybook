@@ -666,6 +666,7 @@
 	"users.sessions.revokeAllTitle": "Alle Sitzungen beenden?",
 	"users.sessions.revokeAllBody": "Alle Sitzungen dieses Kontos werden beendet: Die Person muss sich neu anmelden.",
 	"users.sessions.revokeAllSelf": "Alle anderen Sitzungen dieses Kontos werden beendet; diese bleibt offen.",
+	"users.version": "Version {version}",
 	"auth.error.cannot_close_current": "Um Ihre eigene Sitzung zu beenden, nutzen Sie „Abmelden“.",
 	"nav.offline": "Offline",
 	"card.download": "Für offline herunterladen",

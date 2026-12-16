@@ -19,6 +19,19 @@
 // encore (le cache local passe avant le réseau).
 
 import { build, files, version } from '$service-worker';
+import {
+	archiveEntries,
+	comicPages,
+	contentType,
+	findEntry,
+	imageType,
+	readArchiveEntry,
+	readComicPage,
+	type ArchiveBytes,
+	type ArchiveEntry,
+	type ComicPage
+} from '$lib/offline/archive';
+import { dirOf, rewriteCss, rewriteHtml } from '$lib/offline/rewrite';
 
 const sw = globalThis as unknown as ServiceWorkerGlobalScope;
 
@@ -39,6 +52,21 @@ const PRECACHE = [...new Set([...build, ...files])];
 /** Au-delà, les plus anciennes entrées sont oubliées (ordre d'insertion). */
 const MAX_PAGES = 60;
 const MAX_MEDIA = 600;
+
+/** Archives CBZ ouvertes en mémoire (références de `Blob`, pas les octets). */
+type LoadedComic = { blob: Blob; pages: ComicPage[] };
+const loadedComics = new Map<string, Promise<LoadedComic>>();
+const MAX_LOADED_COMICS = 2;
+/** Archives EPUB ouvertes en mémoire (fichier + index des entrées). */
+type LoadedEpub = { blob: Blob; entries: ArchiveEntry[] };
+const loadedEpubs = new Map<string, Promise<LoadedEpub>>();
+const MAX_LOADED_EPUBS = 2;
+/** Quelques planches déjà extraites : préchargement et image demandent la même. */
+const pageBytes = new Map<string, ArchiveBytes>();
+const MAX_PAGE_BYTES = 24;
+/** Quelques entrées EPUB déjà extraites (chapitres, images, styles). */
+const epubBytes = new Map<string, ArchiveBytes>();
+const MAX_EPUB_BYTES = 64;
 
 // ── Installation / activation ───────────────────────────────────────────────
 
@@ -95,6 +123,15 @@ sw.addEventListener('message', (event) => {
 	const type = (event.data as { type?: string } | null)?.type;
 	if (type === 'SKIP_WAITING') {
 		void sw.skipWaiting();
+		return;
+	}
+	// Un téléchargement a été ajouté ou retiré : les archives gardées en
+	// mémoire ne doivent pas survivre à sa suppression.
+	if (type === 'FORGET_OFFLINE') {
+		loadedComics.clear();
+		loadedEpubs.clear();
+		pageBytes.clear();
+		epubBytes.clear();
 		return;
 	}
 	// Une session vient de s'ouvrir : les pages de la coquille peuvent enfin
@@ -243,21 +280,45 @@ async function api(request: Request, url: URL): Promise<Response> {
 	const media = await caches.open(MEDIA);
 	const cached = await matchMedia(media, request, url);
 
+	if (url.pathname === '/api/page') {
+		if (cached) return cached;
+		// Hors connexion, la planche vient du CBZ téléchargé en entier. En ligne,
+		// le serveur reste prioritaire : il réduit l'image à la largeur demandée.
+		if (!sw.navigator.onLine) {
+			const archived = await archivedPage(offline, url);
+			if (archived) return archived;
+		}
+		try {
+			const response = await fetch(request);
+			if (response.ok) {
+				await media.put(request, response.clone());
+				await trim(media, MAX_MEDIA);
+				return response;
+			}
+			return (await archivedPage(offline, url)) ?? response;
+		} catch (error) {
+			const archived = await archivedPage(offline, url);
+			if (archived) return archived;
+			throw error;
+		}
+	}
+	if (url.pathname === '/api/cover') {
+		if (cached) return cached;
+		return networkFirst(request, media, null);
+	}
 	if (url.pathname === '/api/books' || url.pathname === '/api/book' || isSessionJson(url)) {
 		return networkFirst(request, media, cached);
 	}
 	if (url.pathname === '/api/read/history' || url.pathname === '/api/read/pins') {
 		return networkFirst(request, media, cached);
 	}
-	if (url.pathname === '/api/cover' || url.pathname === '/api/page') {
-		if (cached) return cached;
-		return networkFirst(request, media, null);
-	}
 	if (url.pathname === '/api/chapter' || url.pathname === '/api/asset') {
-		// Le HTML d'un chapitre est **réécrit** par le serveur : sa forme peut
-		// changer d'une version à l'autre (origine des ressources, par exemple).
-		// Le réseau d'abord évite de servir un ancien document à un téléchargement ;
-		// hors ligne, le cache prend le relais.
+		// Un EPUB téléchargé est lu directement dans son archive locale : le
+		// chapitre et ses ressources sont extraits et réécrits ici, sans serveur.
+		// Sinon le réseau reste prioritaire (le HTML est réécrit côté backend),
+		// avec le cache des réponses déjà vues comme repli.
+		const archived = await archivedEpub(offline, url);
+		if (archived) return archived;
 		return networkFirst(request, media, cached);
 	}
 	if (url.pathname === '/api/raw') {
@@ -344,6 +405,266 @@ async function matchPage(cache: Cache, url: URL): Promise<Response | null> {
 		}
 	}
 	return null;
+}
+
+/**
+ * Sert une planche depuis l'archive téléchargée quand le serveur ne répond pas :
+ * le CBZ brut (`/api/raw`) ou le paquet préparé pour un CBR (`/api/bundle`).
+ * L'archive est lue par tranches : seuls l'index et la planche demandée sont
+ * matérialisés.
+ */
+async function archivedPage(offline: Cache, url: URL): Promise<Response | null> {
+	const path = url.searchParams.get('path');
+	const rawIndex = url.searchParams.get('index');
+	if (path === null || rawIndex === null) return null;
+	const index = Number(rawIndex);
+	if (!Number.isInteger(index) || index < 0) return null;
+
+	let comic: LoadedComic;
+	try {
+		comic = await loadComic(offline, path);
+	} catch {
+		return null;
+	}
+	if (index >= comic.pages.length) return new Response(null, { status: 404 });
+
+	const page = comic.pages[index];
+	const key = `${path}\u0000${index}`;
+	let bytes = pageBytes.get(key);
+	if (!bytes) {
+		try {
+			bytes = await readComicPage(comic.blob, page);
+		} catch {
+			return null;
+		}
+		rememberPage(key, bytes);
+	}
+	const type = imageType(page);
+	return new Response(new Blob([bytes], { type }), {
+		status: 200,
+		headers: {
+			'content-type': type,
+			'content-length': String(bytes.byteLength),
+			'cache-control': 'no-store'
+		}
+	});
+}
+
+function rememberPage(key: string, bytes: ArchiveBytes): void {
+	remember(pageBytes, MAX_PAGE_BYTES, key, bytes);
+}
+
+function remember(
+	cache: Map<string, ArchiveBytes>,
+	max: number,
+	key: string,
+	bytes: ArchiveBytes
+): void {
+	if (cache.size >= max) {
+		const oldest = cache.keys().next().value;
+		if (oldest !== undefined) cache.delete(oldest);
+	}
+	cache.set(key, bytes);
+}
+
+async function loadComic(offline: Cache, path: string): Promise<LoadedComic> {
+	const existing = loadedComics.get(path);
+	if (existing) return existing;
+	const loading = (async () => {
+		const raw = await cachedArchive(offline, path);
+		if (!raw) throw new Error('archive absente du cache');
+		const blob = await raw.blob();
+		const pages = await comicPages(blob);
+		if (pages.length === 0) throw new Error('archive sans planche');
+		return { blob, pages };
+	})();
+	loadedComics.set(path, loading);
+	loading.catch(() => {
+		if (loadedComics.get(path) === loading) loadedComics.delete(path);
+	});
+	if (loadedComics.size > MAX_LOADED_COMICS) {
+		for (const key of loadedComics.keys()) {
+			if (key !== path) {
+				loadedComics.delete(key);
+				break;
+			}
+		}
+	}
+	return loading;
+}
+
+async function cachedRaw(offline: Cache, path: string): Promise<Response | null> {
+	return cachedApi(offline, path, ['/api/raw']);
+}
+
+/** Archive de bande dessinée : CBZ brut ou paquet CBR préparé par le serveur. */
+async function cachedArchive(offline: Cache, path: string): Promise<Response | null> {
+	return cachedApi(offline, path, ['/api/raw', '/api/bundle']);
+}
+
+async function cachedApi(
+	offline: Cache,
+	path: string,
+	endpoints: readonly string[]
+): Promise<Response | null> {
+	const keys = await offline.keys();
+	for (const key of keys) {
+		const candidate = new URL(key.url);
+		if (endpoints.includes(candidate.pathname) && candidate.searchParams.get('path') === path) {
+			return offline.match(key, { ignoreVary: true });
+		}
+	}
+	return null;
+}
+
+// ── EPUB téléchargé ────────────────────────────────────────────────────────
+
+/** Détail du livre rangé au téléchargement (il contient les `href` des chapitres). */
+type CachedDetail = { chapters?: { index: number; href: string }[] };
+
+async function cachedBookDetail(offline: Cache, path: string): Promise<CachedDetail | null> {
+	const keys = await offline.keys();
+	for (const key of keys) {
+		const candidate = new URL(key.url);
+		if (candidate.pathname !== '/api/book' || candidate.searchParams.get('path') !== path) continue;
+		const response = await offline.match(key, { ignoreVary: true });
+		if (!response) continue;
+		try {
+			return (await response.json()) as CachedDetail;
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
+async function loadedEpub(offline: Cache, path: string): Promise<LoadedEpub> {
+	const existing = loadedEpubs.get(path);
+	if (existing) return existing;
+	const loading = (async () => {
+		const raw = await cachedRaw(offline, path);
+		if (!raw) throw new Error('archive absente du cache');
+		const blob = await raw.blob();
+		const entries = await archiveEntries(blob);
+		if (entries.length === 0) throw new Error('archive vide');
+		return { blob, entries };
+	})();
+	loadedEpubs.set(path, loading);
+	loading.catch(() => {
+		if (loadedEpubs.get(path) === loading) loadedEpubs.delete(path);
+	});
+	if (loadedEpubs.size > MAX_LOADED_EPUBS) {
+		for (const key of loadedEpubs.keys()) {
+			if (key !== path) {
+				loadedEpubs.delete(key);
+				break;
+			}
+		}
+	}
+	return loading;
+}
+
+async function readEpubEntry(
+	offline: Cache,
+	path: string,
+	name: string
+): Promise<ArchiveBytes | null> {
+	const epub = await loadedEpub(offline, path);
+	const entry = findEntry(epub.entries, name);
+	if (!entry) return null;
+	const key = `${path}\u0000${entry.name}`;
+	let bytes = epubBytes.get(key);
+	if (!bytes) {
+		bytes = await readArchiveEntry(epub.blob, entry);
+		remember(epubBytes, MAX_EPUB_BYTES, key, bytes);
+	}
+	return bytes;
+}
+
+async function archivedEpub(offline: Cache, url: URL): Promise<Response | null> {
+	const path = url.searchParams.get('path');
+	if (path === null) return null;
+	if (!(await cachedRaw(offline, path))) return null;
+	if (url.pathname === '/api/chapter') return archivedChapter(offline, path, url);
+	if (url.pathname === '/api/asset') return archivedAsset(offline, path, url);
+	return null;
+}
+
+async function archivedChapter(
+	offline: Cache,
+	path: string,
+	url: URL
+): Promise<Response> {
+	const rawIndex = url.searchParams.get('index');
+	if (rawIndex === null) return new Response(null, { status: 400 });
+	const index = Number(rawIndex);
+	if (!Number.isInteger(index) || index < 0) return new Response(null, { status: 400 });
+
+	const detail = await cachedBookDetail(offline, path);
+	const chapters = detail?.chapters ?? [];
+	const chapter = chapters.find((item) => item.index === index) ?? chapters[index];
+	if (!chapter) return new Response(null, { status: 404 });
+
+	let bytes: ArchiveBytes | null;
+	try {
+		bytes = await readEpubEntry(offline, path, chapter.href);
+	} catch {
+		return new Response(null, { status: 404 });
+	}
+	if (!bytes) return new Response(null, { status: 404 });
+
+	const html = new TextDecoder().decode(bytes);
+	const rewritten = rewriteHtml(html, dirOf(chapter.href), path, sw.location.origin);
+	return new Response(rewritten, {
+		status: 200,
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-cache'
+		}
+	});
+}
+
+function cleanInner(raw: string): string | null {
+	const parts: string[] = [];
+	for (const segment of raw.split('/')) {
+		if (segment === '' || segment === '.') continue;
+		if (segment === '..') return null;
+		parts.push(segment);
+	}
+	return parts.length > 0 ? parts.join('/') : null;
+}
+
+async function archivedAsset(
+	offline: Cache,
+	path: string,
+	url: URL
+): Promise<Response> {
+	const rawInner = url.searchParams.get('inner');
+	if (rawInner === null) return new Response(null, { status: 400 });
+	const inner = cleanInner(rawInner);
+	if (inner === null) return new Response(null, { status: 400 });
+
+	let bytes: ArchiveBytes | null;
+	try {
+		bytes = await readEpubEntry(offline, path, inner);
+	} catch {
+		return new Response(null, { status: 404 });
+	}
+	if (!bytes) return new Response(null, { status: 404 });
+
+	const type = contentType(inner);
+	const isCss = inner.toLowerCase().endsWith('.css');
+	const body = isCss
+		? rewriteCss(new TextDecoder().decode(bytes), dirOf(inner), path, sw.location.origin)
+		: new Blob([bytes], { type });
+
+	return new Response(body, {
+		status: 200,
+		headers: {
+			'content-type': type,
+			'cache-control': 'no-store'
+		}
+	});
 }
 
 /** Oublie les plus anciennes entrées d'un cache (ordre d'insertion). */
