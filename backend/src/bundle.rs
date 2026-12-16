@@ -241,7 +241,7 @@ fn flush_batch<W: Write + Seek>(
     if batch.is_empty() {
         return Ok(());
     }
-    let pages: Vec<RawPage> = batch.drain(..).collect();
+    let pages: Vec<RawPage> = std::mem::take(batch);
     let mut outcomes: Vec<PageOutcome> = pages
         .into_par_iter()
         .map(|page| produce_page(page, width, settings))
