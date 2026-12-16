@@ -49,6 +49,8 @@
 	 * les cache : le livre occupe alors tout l'écran, sans rien autour.
 	 */
 	let chrome = $state(true);
+	/** Téléphone ou tablette : le pointeur principal est un doigt. */
+	let touch = $state(false);
 
 	/** Format du livre ouvert : chaque lecteur a ses raccourcis (voir `shortcutGroups`). */
 	const kind = $derived<ReaderKind>(
@@ -78,22 +80,45 @@
 	/** Le navigateur sait-il passer en plein écran ? Sinon, pas de bouton. */
 	let canFullscreen = $state(false);
 
-	async function toggleFullscreen() {
-		const doc = document as FullscreenDocument;
+	async function enterFullscreen() {
 		try {
-			if (fullscreenElement()) {
-				if (doc.exitFullscreen) await doc.exitFullscreen();
-				else await doc.webkitExitFullscreen?.();
-			} else {
-				const root = document.documentElement as HTMLElement & {
-					webkitRequestFullscreen?: () => Promise<void> | void;
-				};
-				if (root.requestFullscreen) await root.requestFullscreen();
-				else await root.webkitRequestFullscreen?.();
-			}
+			const root = document.documentElement as HTMLElement & {
+				webkitRequestFullscreen?: () => Promise<void> | void;
+			};
+			if (fullscreenElement()) return;
+			if (root.requestFullscreen) await root.requestFullscreen();
+			else await root.webkitRequestFullscreen?.();
 		} catch {
 			// Refusé (politique du navigateur, geste absent) : rien n'a changé.
 		}
+	}
+
+	async function leaveFullscreen() {
+		if (!fullscreenElement()) return;
+		const doc = document as FullscreenDocument;
+		try {
+			if (doc.exitFullscreen) await doc.exitFullscreen();
+			else await doc.webkitExitFullscreen?.();
+		} catch {
+			// Déjà sorti du plein écran : rien à faire.
+		}
+	}
+
+	async function toggleFullscreen() {
+		if (fullscreenElement()) await leaveFullscreen();
+		else await enterFullscreen();
+	}
+
+	/**
+	 * Affiche ou masque l'en-tête et le pied de page. Sur téléphone et tablette,
+	 * masquer les paramètres masque aussi les barres système (plein écran web) ;
+	 * les afficher les fait revenir.
+	 */
+	function setChrome(visible: boolean) {
+		chrome = visible;
+		if (!touch) return;
+		if (visible) void leaveFullscreen();
+		else void enterFullscreen();
 	}
 
 	// Les réglages de lecture sont ceux du navigateur : relus au montage.
@@ -163,7 +188,7 @@
 					void toggleFullscreen();
 					break;
 				case 'chrome':
-					chrome = !chrome;
+					setChrome(!chrome);
 					break;
 				case 'help':
 					helpOpen = true;
@@ -172,7 +197,7 @@
 					settingsOpen = true;
 					break;
 				case 'close':
-					chrome = true;
+					setChrome(true);
 					break;
 			}
 		};
@@ -182,15 +207,32 @@
 
 	onMount(() => {
 		const doc = document as FullscreenDocument;
-		const sync = () => (fullscreen = fullscreenElement() !== null);
+		const coarse = window.matchMedia('(pointer: coarse)');
+		const syncTouch = () => {
+			touch = coarse.matches;
+		};
+		const sync = () => {
+			const on = fullscreenElement() !== null;
+			fullscreen = on;
+			// Sortie du plein écran par le système (Échap, geste Android) : les
+			// paramètres reviennent avec les barres système.
+			if (touch && !chrome && !on) chrome = true;
+		};
 		canFullscreen = Boolean(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled);
+		syncTouch();
+		coarse.addEventListener('change', syncTouch);
 		doc.addEventListener('fullscreenchange', sync);
 		doc.addEventListener('webkitfullscreenchange', sync);
 		sync();
 		return () => {
+			coarse.removeEventListener('change', syncTouch);
 			doc.removeEventListener('fullscreenchange', sync);
 			doc.removeEventListener('webkitfullscreenchange', sync);
 		};
+	});
+
+	onDestroy(() => {
+		void leaveFullscreen();
 	});
 
 	// L'interface sait quel livre est ouvert : il reste dans « poursuivre la
@@ -362,7 +404,7 @@
 			{#if canFullscreen}
 				<button
 					type="button"
-					class="reader-sub icon"
+					class="reader-sub icon fullscreen"
 					onclick={toggleFullscreen}
 					title={t(fullscreen ? 'reader.exitFullscreen' : 'reader.fullscreen')}
 					aria-label={t(fullscreen ? 'reader.exitFullscreen' : 'reader.fullscreen')}
@@ -469,7 +511,7 @@
 				{rel}
 				{detail}
 				{chrome}
-				onToggleChrome={() => (chrome = !chrome)}
+				onToggleChrome={() => setChrome(!chrome)}
 				onNextBook={nextUp ? () => askPeer('next') : undefined}
 				onPreviousBook={previousUp ? () => askPeer('previous') : undefined}
 			/>
@@ -481,7 +523,7 @@
 				modified={detail.modified}
 				resume={detail.progress?.page}
 				{chrome}
-				onToggleChrome={() => (chrome = !chrome)}
+				onToggleChrome={() => setChrome(!chrome)}
 				onNextBook={nextUp ? () => askPeer('next') : undefined}
 				onPreviousBook={previousUp ? () => askPeer('previous') : undefined}
 			/>
@@ -490,7 +532,7 @@
 				{rel}
 				resume={detail.progress?.page}
 				{chrome}
-				onToggleChrome={() => (chrome = !chrome)}
+				onToggleChrome={() => setChrome(!chrome)}
 				onNextBook={nextUp ? () => askPeer('next') : undefined}
 				onPreviousBook={previousUp ? () => askPeer('previous') : undefined}
 			/>

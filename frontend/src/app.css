@@ -2411,8 +2411,8 @@ code {
 		padding-left: max(14px, env(safe-area-inset-left, 0px));
 	}
 
-	/* Seul l'auteur cède sa place : sur un téléphone, les réglages de lecture, le
-	   téléchargement et le plein écran doivent rester à portée du pouce. */
+	/* Seul l'auteur cède sa place : sur un téléphone, les réglages de lecture et
+	   le téléchargement doivent rester à portée du pouce. */
 	.reader-sub:not(.icon) {
 		display: none;
 	}
@@ -4868,13 +4868,15 @@ a.link-more {
 	}
 
 	/* En-tête du lecteur : les icônes gardent leur place et prennent 36 px. Les
-	   raccourcis clavier, eux, ne servent à rien au doigt. */
+	   raccourcis clavier, eux, ne servent à rien au doigt. Le plein écran est
+	   automatique quand les paramètres sont masqués : son bouton est inutile. */
 	.reader-sub.icon {
 		width: 36px;
 		height: 36px;
 	}
 
-	.reader-sub.icon.help {
+	.reader-sub.icon.help,
+	.reader-sub.icon.fullscreen {
 		display: none;
 	}
 
