@@ -15,7 +15,7 @@ serde_yaml = "0.9"
 dotenvy = "0.15"
 futures-util = "0.3"
 # Le dossier `books/` est surveillé, jamais sondé : un événement, une diffusion.
-notify = "8.2.0"
+notify = "9.0.0"
 notify-debouncer-full = "0.7.0"
 # EPUB et CBZ sont des archives ZIP : une seule dépendance les ouvre toutes les
 # deux (`archive`). Version 9 : les 2.x portent plusieurs avis RustSec.
