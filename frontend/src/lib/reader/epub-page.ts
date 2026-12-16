@@ -5,6 +5,21 @@
 
 export type ImagePage = { src: string; alt: string };
 
+/** Marge basse ajoutée au document : le texte ne finit pas collé au pager. */
+const READER_STYLE =
+	'<style data-easybook="reader">body { padding-bottom: 6rem !important; }</style>';
+
+/** Ajoute la marge basse de lecture au document EPUB. */
+export function readerDocument(html: string): string {
+	if (/<\/head\s*>/i.test(html)) {
+		return html.replace(/<\/head\s*>/i, `${READER_STYLE}</head>`);
+	}
+	if (/<body\b[^>]*>/i.test(html)) {
+		return html.replace(/<body\b[^>]*>/i, (tag) => `${tag}${READER_STYLE}`);
+	}
+	return `${READER_STYLE}${html}`;
+}
+
 /**
  * `true` quand le document contient une seule image et aucun texte visible.
  * Les titres masqués (`class="hidden"`) et l'en-tête HTML sont ignorés.

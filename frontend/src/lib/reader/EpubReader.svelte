@@ -4,7 +4,7 @@
 	import { t } from '$lib/i18n/state.svelte';
 	import { errorText } from '$lib/problems';
 	import { flushPositions, reportPosition } from '$lib/progress';
-	import { imagePageOf, type ImagePage } from './epub-page';
+	import { imagePageOf, readerDocument, type ImagePage } from './epub-page';
 	import { readingZone, type Zone } from './zones';
 	import { watchSwipes } from './swipe';
 	import { arrowStep, isEditable, isPlainKey, shortcutAction } from './shortcuts';
@@ -224,8 +224,8 @@
 			})
 			.then((text) => {
 				if (cancelled) return;
-				html = text;
 				image = imagePageOf(text);
+				html = readerDocument(text);
 				remember(target);
 				stage?.scrollTo({ top: 0 });
 			})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imagePageOf, isImageOnlyPage } from './epub-page';
+import { imagePageOf, isImageOnlyPage, readerDocument } from './epub-page';
 
 describe('pages EPUB en image seule', () => {
 	it('reconnaît une couverture avec un titre masqué', () => {
@@ -36,5 +36,19 @@ describe('pages EPUB en image seule', () => {
 			alt: 'Couverture :'
 		});
 		expect(imagePageOf('<html><body><p>Texte</p><img src="x.jpg"/></body></html>')).toBeNull();
+	});
+});
+
+describe('document EPUB du lecteur', () => {
+	it('ajoute la marge basse dans le head quand il existe', () => {
+		const out = readerDocument('<html><head><title>T</title></head><body><p>Texte</p></body></html>');
+		expect(out).toContain('data-easybook="reader"');
+		expect(out).toContain('padding-bottom: 6rem');
+		expect(out.indexOf('data-easybook="reader"')).toBeLessThan(out.indexOf('</head>'));
+	});
+
+	it('ajoute la marge basse dans le body sinon', () => {
+		const out = readerDocument('<html><body><p>Texte</p></body></html>');
+		expect(out).toContain('<body><style data-easybook="reader">');
 	});
 });
