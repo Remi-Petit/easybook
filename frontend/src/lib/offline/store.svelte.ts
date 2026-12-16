@@ -14,7 +14,8 @@ import { bookUrl, type BookDetail, type BookInfo } from '$lib/api';
 import type { MessageKey } from '$lib/i18n/messages';
 import { t } from '$lib/i18n/state.svelte';
 import { notify } from '$lib/toasts.svelte';
-import { assetUrls, bookPlan, shellUrls } from './plan';
+import { comicPages } from './archive';
+import { bookPlan, comicFiles, shellUrls } from './plan';
 
 export const OFFLINE_CACHE = 'easybook-offline';
 const INDEX_KEY = '/__easybook/offline-index';
@@ -304,42 +305,38 @@ async function fill(cache: Cache, book: BookInfo, urls: Set<string>): Promise<Of
 
 	if (plan.kind === 'raw') {
 		const url = plan.urls[0];
-		bytes += await keep(cache, url, await fetch(url, { credentials: 'same-origin' }));
-		urls.add(url);
-		const current = job();
-		if (current) current.done = 1;
-	} else if (plan.kind === 'pages') {
+		const length = await keep(cache, url, await fetch(url, { credentials: 'same-origin' }));
+		// Un CBZ est normalement un ZIP lisible par le navigateur. S'il contient
+		// autre chose (un RAR déguisé, par exemple), on retombe sur les planches
+		// extraites par le serveur : le livre reste lisible hors connexion. Un
+		// EPUB est aussi un ZIP : ses chapitres et ressources seront lus depuis
+		// le fichier brut par le service worker.
+		const decodable = book.format !== 'cbz' || (await isDecodableCbz(cache, url));
+		if (decodable) {
+			bytes += length;
+			urls.add(url);
+			const current = job();
+			if (current) current.done = 1;
+		} else {
+			await cache.delete(url);
+			const pages = detail.pages ?? book.pages ?? 0;
+			const pageUrls = comicFiles(book.rel, pages, book.modified);
+			if (pageUrls.length === 0) throw new Error('empty');
+			const current = job();
+			if (current) current.total = pageUrls.length;
+			for (const pageUrl of pageUrls) {
+				bytes += await keep(cache, pageUrl, await fetch(pageUrl, { credentials: 'same-origin' }));
+				urls.add(pageUrl);
+				const running = job();
+				if (running) running.done += 1;
+			}
+		}
+	} else {
 		const current = job();
 		if (current) current.total = plan.urls.length;
 		for (const url of plan.urls) {
 			bytes += await keep(cache, url, await fetch(url, { credentials: 'same-origin' }));
 			urls.add(url);
-			const current = job();
-			if (current) current.done += 1;
-		}
-	} else {
-		// EPUB : chaque chapitre révèle ses images, styles et polices.
-		const chapters = detail.chapters ?? [];
-		const current = job();
-		if (current) current.total = chapters.length;
-		const assets = new Set<string>();
-		for (const [index, chapter] of chapters.entries()) {
-			const url = plan.urls[index];
-			const chapterResponse = await fetch(url, { credentials: 'same-origin' });
-			if (!chapterResponse.ok) throw new Error(`HTTP ${chapterResponse.status}`);
-			const chapterCopy = chapterResponse.clone();
-			const html = await chapterResponse.text();
-			for (const asset of assetUrls(html)) assets.add(asset);
-			bytes += await keep(cache, url, chapterCopy);
-			urls.add(url);
-			const current = job();
-			if (current) current.done += 1;
-		}
-		const withAssets = job();
-		if (withAssets) withAssets.total = chapters.length + assets.size;
-		for (const asset of assets) {
-			bytes += await keep(cache, asset, await fetch(asset, { credentials: 'same-origin' }));
-			urls.add(asset);
 			const current = job();
 			if (current) current.done += 1;
 		}
@@ -357,6 +354,18 @@ async function fill(cache: Cache, book: BookInfo, urls: Set<string>): Promise<Of
 	};
 }
 
+/** Le fichier brut est-il un ZIP dont le lecteur local sait extraire les pages ? */
+async function isDecodableCbz(cache: Cache, url: string): Promise<boolean> {
+	try {
+		const stored = await cache.match(url);
+		if (!stored) return false;
+		const pages = await comicPages(await stored.blob());
+		return pages.length > 0;
+	} catch {
+		return false;
+	}
+}
+
 async function keep(cache: Cache, url: string, response: Response): Promise<number> {
 	if (!response.ok || response.redirected) throw new Error(`HTTP ${response.status}`);
 	const length = Number(response.headers.get('content-length') ?? 0);
@@ -371,6 +380,17 @@ async function addToIndex(entry: OfflineBook): Promise<void> {
 	await writeIndex({ version: INDEX_VERSION, books });
 	offline.items = books.sort((a, b) => b.downloadedAt - a.downloadedAt);
 	await refreshUsage();
+	forgetArchives();
+}
+
+/** Les archives ouvertes dans le service worker ne doivent pas survivre à un changement. */
+function forgetArchives(): void {
+	if (!browser || !('serviceWorker' in navigator)) return;
+	try {
+		navigator.serviceWorker.controller?.postMessage({ type: 'FORGET_OFFLINE' });
+	} catch {
+		// Sans service worker actif, aucune archive n'est gardée en mémoire.
+	}
 }
 
 // ── Suppression ─────────────────────────────────────────────────────────────
@@ -388,6 +408,7 @@ export async function removeOffline(rel: string): Promise<void> {
 		offline.items = index.books.filter((book) => book.rel !== rel);
 	});
 	await refreshUsage();
+	forgetArchives();
 	notify(t('download.removed'), { tone: 'ok', href: '/offline' });
 }
 
@@ -405,6 +426,7 @@ export async function removeSeries(folderRel: string): Promise<void> {
 		await writeIndex({ version: INDEX_VERSION, books: kept });
 		offline.items = kept;
 	});
+	forgetArchives();
 	await refreshUsage();
 	notify(t('download.seriesRemoved'), { tone: 'ok' });
 }
@@ -414,6 +436,7 @@ export async function removeAllOffline(): Promise<void> {
 	if (!offline.supported) return;
 	offline.items = [];
 	await caches.delete(OFFLINE_CACHE);
+	forgetArchives();
 	await refreshUsage();
 }
 
