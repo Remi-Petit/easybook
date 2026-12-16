@@ -4,7 +4,8 @@
 	import { t } from '$lib/i18n/state.svelte';
 	import { errorText } from '$lib/problems';
 	import { flushPositions, reportPosition } from '$lib/progress';
-	import { readingZone } from './zones';
+	import { imagePageOf, type ImagePage } from './epub-page';
+	import { readingZone, type Zone } from './zones';
 	import { watchSwipes } from './swipe';
 	import { arrowStep, isEditable, isPlainKey, shortcutAction } from './shortcuts';
 
@@ -32,11 +33,16 @@
 
 	let index = $state(0);
 	let html = $state('');
+	/** Page en image seule : elle occupe tout l'écran, comme une planche CBZ. */
+	let image = $state<ImagePage | null>(null);
 	let error = $state<string | null>(null);
 	/** Sommaire ouvert (écrans étroits : il reste masqué tant qu'on ne le demande pas). */
 	let tocOpen = $state(false);
 	/** Zone de lecture : c'est elle qui défile, pas la page. */
 	let stage = $state<HTMLElement | null>(null);
+	/** Document du chapitre texte, isolé des styles de l'application. */
+	let frame = $state<HTMLIFrameElement | null>(null);
+	let frameCleanup: (() => void) | null = null;
 
 	const atStart = $derived(index <= 0);
 	const atEnd = $derived(index >= chapters.length - 1);
@@ -62,21 +68,28 @@
 		reportPosition(rel, target, chapters.length);
 	}
 
-	/**
-	 * Clic dans la zone de lecture : le tiers gauche recule, le droit avance, le
-	 * milieu montre ou cache l'en-tête, le pied de page et le sommaire.
-	 */
-	function onClick(event: MouseEvent) {
-		// Sommaire ouvert : le clic dans le texte le referme, sans tourner la page.
+	/** Applique le geste de lecture : chapitre voisin ou barres masquées. */
+	function applyZone(zone: Zone | null) {
+		if (zone === 'previous') go(index - 1);
+		else if (zone === 'next') go(index + 1);
+		else if (zone === 'toggle') onToggleChrome();
+	}
+
+	function onStageClick(event: MouseEvent) {
 		if (tocOpen) {
 			tocOpen = false;
 			return;
 		}
 		const selection = window.getSelection();
-		const zone = readingZone(event, selection !== null && !selection.isCollapsed);
-		if (zone === 'previous') go(index - 1);
-		else if (zone === 'next') go(index + 1);
-		else if (zone === 'toggle') onToggleChrome();
+		applyZone(readingZone(event, selection !== null && !selection.isCollapsed));
+	}
+
+	function stepSwipe(step: 'next' | 'previous') {
+		if (tocOpen) {
+			tocOpen = false;
+			return;
+		}
+		go(step === 'next' ? index + 1 : index - 1);
 	}
 
 	// Écouteur posé à la main : la zone de lecture n'est pas un bouton, et le
@@ -84,22 +97,95 @@
 	$effect(() => {
 		const host = stage;
 		if (!host) return;
-		const handler = (event: MouseEvent) => onClick(event);
+		const handler = (event: MouseEvent) => onStageClick(event);
 		host.addEventListener('click', handler);
 		// Balayage : le chapitre suivant ou précédent, et le tome voisin au-delà.
-	 	const stop = watchSwipes(host, (step) => {
-			if (tocOpen) {
-				tocOpen = false;
-				return;
-			}
-			if (step === 'next') go(index + 1);
-			else go(index - 1);
-		});
+		const stop = watchSwipes(host, stepSwipe);
 		return () => {
 			host.removeEventListener('click', handler);
 			stop();
 		};
 	});
+
+	function cleanupFrame() {
+		frameCleanup?.();
+		frameCleanup = null;
+	}
+
+	/** Branche les gestes de lecture dans le document EPUB isolé. */
+	function bindFrame() {
+		cleanupFrame();
+		const iframe = frame;
+		const doc = iframe?.contentDocument;
+		const win = iframe?.contentWindow;
+		if (!iframe || !doc || !win) return;
+
+		const onClick = (event: MouseEvent) => {
+			if (tocOpen) {
+				tocOpen = false;
+				return;
+			}
+			const rect = iframe.getBoundingClientRect();
+			const selection = win.getSelection();
+			const zone = readingZone(
+				{
+					button: event.button,
+					clientX: event.clientX + rect.left,
+					target: event.target,
+					currentTarget: iframe
+				},
+				selection !== null && !selection.isCollapsed
+			);
+			applyZone(zone);
+		};
+		doc.addEventListener('click', onClick);
+		doc.addEventListener('keydown', handleKey);
+		const stop = watchSwipes(doc.documentElement, stepSwipe);
+		frameCleanup = () => {
+			doc.removeEventListener('click', onClick);
+			doc.removeEventListener('keydown', handleKey);
+			stop();
+		};
+	}
+
+	// Un changement de chapitre ou de document démonte le cadre : ses écouteurs
+	// ne doivent pas survivre.
+	$effect(() => {
+		void html;
+		void image;
+		void frame;
+		return () => cleanupFrame();
+	});
+
+	function handleKey(event: KeyboardEvent) {
+		if (event.defaultPrevented || !isPlainKey(event) || isEditable(event.target)) return;
+		// Une boîte ouverte (aide, réglages) garde le clavier.
+		if (document.querySelector('dialog[open]')) return;
+
+		// Les chapitres suivent le texte : la touche de gauche recule toujours.
+		const step = arrowStep(event.key, false);
+		if (step) {
+			event.preventDefault();
+			go(step === 'next' ? index + 1 : index - 1);
+			return;
+		}
+
+		switch (shortcutAction(event.key)) {
+			case 'first':
+				event.preventDefault();
+				go(0);
+				break;
+			case 'last':
+				event.preventDefault();
+				go(chapters.length - 1);
+				break;
+			// T : le sommaire (ses vignettes, en bande dessinée).
+			case 'thumbs':
+				if (!chrome) onToggleChrome();
+				tocOpen = !tocOpen;
+				break;
+		}
+	}
 
 	onMount(() => {
 		// Reprise : la position du serveur prime (elle peut venir d'un autre
@@ -117,37 +203,8 @@
 				? server
 				: start;
 
-		const onKey = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || !isPlainKey(event) || isEditable(event.target)) return;
-			// Une boîte ouverte (aide, réglages) garde le clavier.
-			if (document.querySelector('dialog[open]')) return;
-
-			// Les chapitres suivent le texte : la touche de gauche recule toujours.
-			const step = arrowStep(event.key, false);
-			if (step) {
-				event.preventDefault();
-				go(step === 'next' ? index + 1 : index - 1);
-				return;
-			}
-
-			switch (shortcutAction(event.key)) {
-				case 'first':
-					event.preventDefault();
-					go(0);
-					break;
-				case 'last':
-					event.preventDefault();
-					go(chapters.length - 1);
-					break;
-				// T : le sommaire (ses vignettes, en bande dessinée).
-				case 'thumbs':
-					if (!chrome) onToggleChrome();
-					tocOpen = !tocOpen;
-					break;
-			}
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
+		window.addEventListener('keydown', handleKey);
+		return () => window.removeEventListener('keydown', handleKey);
 	});
 
 	// Chaque changement de chapitre déclenche une lecture ; une réponse arrivée
@@ -156,6 +213,7 @@
 		const target = index;
 		let cancelled = false;
 		error = null;
+		image = null;
 
 		fetch(chapterUrl(rel, target))
 			.then(async (response) => {
@@ -167,11 +225,16 @@
 			.then((text) => {
 				if (cancelled) return;
 				html = text;
+				image = imagePageOf(text);
 				remember(target);
 				stage?.scrollTo({ top: 0 });
 			})
 			.catch((cause) => {
-				if (!cancelled) error = cause instanceof Error ? cause.message : String(cause);
+				if (!cancelled) {
+					html = '';
+					image = null;
+					error = cause instanceof Error ? cause.message : String(cause);
+				}
 			});
 
 		return () => {
@@ -208,7 +271,20 @@
 					</div>
 				</div>
 			{:else if html}
-				<article class="prose">{@html html}</article>
+				{#if image}
+					<div class="epub-image-page">
+						<img src={image.src} alt={image.alt} />
+					</div>
+				{:else}
+					<iframe
+						class="epub-frame"
+						title={chapters[index]?.title ?? ''}
+						sandbox="allow-same-origin"
+						bind:this={frame}
+						srcdoc={html}
+						onload={bindFrame}
+					></iframe>
+				{/if}
 			{:else}
 				<div class="state">{t('reader.loadingChapter')}</div>
 			{/if}

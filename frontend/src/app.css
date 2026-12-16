@@ -1236,8 +1236,10 @@ code {
 	}
 }
 
-/* Couverture : ratio d'un livre, l'image remplit le cadre sans le déformer. */
-.cover {
+/* Couverture : ratio d'un livre, l'image remplit le cadre sans le déformer.
+   Limité aux cartes du catalogue : un chapitre EPUB peut avoir lui aussi une
+   classe `cover`, qui ne doit pas recevoir ce cadre. */
+.card > .cover {
 	position: relative;
 	display: block;
 	aspect-ratio: 2 / 3;
@@ -1245,7 +1247,7 @@ code {
 	border-bottom: 1px solid var(--line);
 }
 
-.cover img {
+.card > .cover img {
 	display: block;
 	width: 100%;
 	height: 100%;
@@ -1270,7 +1272,7 @@ code {
 }
 
 /* Série : livres terminés sur le total, en haut à droite de la couverture. */
-.cover-badge {
+.card .cover-badge {
 	position: absolute;
 	top: 8px;
 	right: 8px;
@@ -1894,6 +1896,36 @@ code {
 	max-height: calc(100dvh - var(--head-h) - var(--pager-h) - 48px);
 	width: auto;
 	height: auto;
+}
+
+/* Un chapitre EPUB est rendu dans son propre document : ses feuilles de style
+   (souvent noires sur blanc) ne s'appliquent pas à l'application, et les
+   styles globaux du catalogue ne déforment pas le livre. */
+.epub-frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	color-scheme: light;
+	background: #fff;
+}
+
+/* Page EPUB faite d'une seule image : elle occupe tout l'écran comme une
+   planche de bande dessinée. */
+.epub-image-page {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+}
+
+.epub-image-page img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
 }
 
 .prose h1,
