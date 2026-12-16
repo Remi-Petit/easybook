@@ -35,7 +35,7 @@ jobs:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # Tout l'historique : un secret supprimé dans un commit suivant est
           # toujours compromis.
@@ -50,7 +50,7 @@ jobs:
     name: Code (Semgrep)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # Règles du registre public, sans compte ni télémétrie. `--error` : une
       # trouvaille fait échouer le run (aucune à ce jour : la base est propre).
       # Pas de `p/rust` : il signale chaque `unsafe`, or ce code en a besoin

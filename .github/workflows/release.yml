@@ -99,7 +99,7 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: check
         name: Tag == Cargo.toml == package.json
         run: |
@@ -114,8 +114,8 @@ jobs:
     needs: [gate, verify]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Le jeton passe par `env`, jamais par une interpolation `${{ }}` dans le
       # script : ce qui est interpolé est concaténé au script avant que le shell
       # ne l'exécute.
@@ -186,7 +186,7 @@ jobs:
     needs: [verify, docker]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Publier la release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
