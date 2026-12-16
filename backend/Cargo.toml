@@ -62,7 +62,7 @@ argon2 = { version = "0.5", features = ["std", "password-hash", "rand"] }
 password-hash = { version = "0.5", features = ["getrandom"] }
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 # OIDC : découverte, échange du code (PKCE) et validation de l'ID token (JWKS).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 jsonwebtoken = "9"
