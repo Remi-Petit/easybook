@@ -408,9 +408,10 @@ async function matchPage(cache: Cache, url: URL): Promise<Response | null> {
 }
 
 /**
- * Sert une planche depuis le CBZ téléchargé (`/api/raw`) quand le serveur ne
- * répond pas. L'archive est lue par tranches : seuls l'index et la planche
- * demandée sont matérialisés.
+ * Sert une planche depuis l'archive téléchargée quand le serveur ne répond pas :
+ * le CBZ brut (`/api/raw`) ou le paquet préparé pour un CBR (`/api/bundle`).
+ * L'archive est lue par tranches : seuls l'index et la planche demandée sont
+ * matérialisés.
  */
 async function archivedPage(offline: Cache, url: URL): Promise<Response | null> {
 	const path = url.searchParams.get('path');
@@ -470,7 +471,7 @@ async function loadComic(offline: Cache, path: string): Promise<LoadedComic> {
 	const existing = loadedComics.get(path);
 	if (existing) return existing;
 	const loading = (async () => {
-		const raw = await cachedRaw(offline, path);
+		const raw = await cachedArchive(offline, path);
 		if (!raw) throw new Error('archive absente du cache');
 		const blob = await raw.blob();
 		const pages = await comicPages(blob);
@@ -493,10 +494,23 @@ async function loadComic(offline: Cache, path: string): Promise<LoadedComic> {
 }
 
 async function cachedRaw(offline: Cache, path: string): Promise<Response | null> {
+	return cachedApi(offline, path, ['/api/raw']);
+}
+
+/** Archive de bande dessinée : CBZ brut ou paquet CBR préparé par le serveur. */
+async function cachedArchive(offline: Cache, path: string): Promise<Response | null> {
+	return cachedApi(offline, path, ['/api/raw', '/api/bundle']);
+}
+
+async function cachedApi(
+	offline: Cache,
+	path: string,
+	endpoints: readonly string[]
+): Promise<Response | null> {
 	const keys = await offline.keys();
 	for (const key of keys) {
 		const candidate = new URL(key.url);
-		if (candidate.pathname === '/api/raw' && candidate.searchParams.get('path') === path) {
+		if (endpoints.includes(candidate.pathname) && candidate.searchParams.get('path') === path) {
 			return offline.match(key, { ignoreVary: true });
 		}
 	}

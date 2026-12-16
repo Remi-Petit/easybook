@@ -14,6 +14,7 @@ use easybook::api::{self, AppState};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use std::fs;
+use std::io::Read;
 use std::time::UNIX_EPOCH;
 use tower::ServiceExt;
 
@@ -481,6 +482,69 @@ async fn comic_pages_are_served_in_order() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+#[tokio::test]
+async fn a_cbr_bundle_is_built_cached_and_served_as_zip() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let wide = common::jpeg(1600, 2000);
+    let narrow = common::jpeg(400, 600);
+    let mut zip = zip::ZipWriter::new(fs::File::create(root.join("test.cbr")).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("p1.jpg", options).unwrap();
+    std::io::Write::write_all(&mut zip, &wide).unwrap();
+    zip.start_file("p2.jpg", options).unwrap();
+    std::io::Write::write_all(&mut zip, &narrow).unwrap();
+    zip.finish().unwrap();
+    common::pdf(root, "guide.pdf");
+
+    let (tx, _) = tokio::sync::broadcast::channel(4);
+    let app = api::routes(AppState::new(root, tx));
+
+    let (status, headers, body) = call(&app, "/api/bundle?path=test.cbr&w=1200&v=1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(header_is(&headers, header::CONTENT_TYPE, "application/zip"));
+    assert!(body.starts_with(b"PK"));
+
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(body.clone())).unwrap();
+    let manifest: Value = {
+        let mut file = archive.by_name("manifest.json").unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    assert_eq!(manifest["version"], 1);
+    assert_eq!(manifest["width"], 1200);
+    let pages = manifest["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["entry"], "pages/000000.jpg");
+    assert_eq!(pages[0]["shrunk"], true);
+    let mut resized = Vec::new();
+    archive
+        .by_name("pages/000000.jpg")
+        .unwrap()
+        .read_to_end(&mut resized)
+        .unwrap();
+    let decoded = image::load_from_memory(&resized).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (1200, 1500));
+
+    // Le paquet est gardé sur disque et resservi sans être reconstruit.
+    let cache = root.join(".easybook/offline");
+    let archives = fs::read_dir(&cache)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().extension().and_then(|ext| ext.to_str()) == Some("zip"))
+        .count();
+    assert_eq!(archives, 1);
+    let (status, _, again) = call(&app, "/api/bundle?path=test.cbr&w=1200&v=1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again, body);
+
+    // Un PDF n'est pas une archive de planches.
+    let (status, problem) = json(&app, "/api/bundle?path=guide.pdf").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(problem["code"], "formats.no-pages");
+}
+
 /// Appelle une route avec `If-None-Match`.
 async fn call_if_none_match(app: &Router, uri: &str, etag: &str) -> (StatusCode, HeaderMap) {
     let request = Request::builder()
@@ -628,6 +692,7 @@ async fn traversal_is_refused() {
     for uri in [
         "/api/book?path=..%2Fsecret",
         "/api/raw?path=%2Fetc%2Fpasswd",
+        "/api/bundle?path=..%2Fsecret",
         "/api/cover?path=mangas%2F..%2F..%2Fsecret",
     ] {
         let (status, _, _) = call(&app, uri).await;

@@ -30,4 +30,16 @@ impl BookFormat for Cbz {
     fn page(&self, path: &Path, index: usize) -> Result<(String, Vec<u8>), Problem> {
         comic::page(path, index)
     }
+
+    fn paginated(&self) -> bool {
+        true
+    }
+
+    fn each_page(
+        &self,
+        path: &Path,
+        visit: &mut dyn FnMut(usize, String, Vec<u8>) -> Result<(), Problem>,
+    ) -> Result<(), Problem> {
+        comic::each_page(path, visit)
+    }
 }

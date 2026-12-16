@@ -58,6 +58,15 @@ describe('plan de téléchargement', () => {
 		expect(plan.urls[0]).toContain('path=a%2Fb.pdf');
 	});
 
+	it('un CBR sans largeur explicite garde la largeur hors ligne par défaut', () => {
+		const plan = bookPlan(
+			book({ format: 'cbr', rel: 'a/b.cbr' }),
+			detail({ format: 'cbr', pages: 2 })
+		);
+		expect(plan.kind).toBe('bundle');
+		expect(plan.urls[0]).toContain(`w=${OFFLINE_PAGE_WIDTH}`);
+	});
+
 	it('un EPUB est téléchargé en un seul fichier', () => {
 		const plan = bookPlan(
 			book({ format: 'epub', rel: 'livres/Livre.epub' }),
@@ -83,13 +92,17 @@ describe('plan de téléchargement', () => {
 		expect(plan.urls[0]).toContain('path=mangas%2FChainsaw+Man%2FT01.cbz');
 	});
 
-	it('un CBR garde ses planches, car le navigateur ne lit pas le RAR', () => {
+	it('un CBR demande le paquet ZIP préparé par le serveur', () => {
 		const plan = bookPlan(
 			book({ format: 'cbr', rel: 'mangas/Chainsaw Man/T01.cbr' }),
 			detail({ format: 'cbr', pages: 4 })
 		);
-		expect(plan.kind).toBe('pages');
-		expect(plan.urls).toHaveLength(4);
+		expect(plan.kind).toBe('bundle');
+		expect(plan.urls).toHaveLength(1);
+		expect(plan.urls[0]).toContain('/api/bundle?');
+		expect(plan.urls[0]).toContain('path=mangas%2FChainsaw+Man%2FT01.cbr');
+		expect(plan.urls[0]).toContain(`w=${OFFLINE_PAGE_WIDTH}`);
+		expect(plan.urls[0]).toContain('v=1700000000');
 	});
 
 	it('prépare aussi la couverture et la page du lecteur', () => {

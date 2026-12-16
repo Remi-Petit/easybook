@@ -303,15 +303,15 @@ async function fill(cache: Cache, book: BookInfo, urls: Set<string>): Promise<Of
 	// « disponible ».
 	if (plan.kind !== 'raw' && plan.urls.length === 0) throw new Error('empty');
 
-	if (plan.kind === 'raw') {
+	if (plan.kind === 'raw' || plan.kind === 'bundle') {
 		const url = plan.urls[0];
 		const length = await keep(cache, url, await fetch(url, { credentials: 'same-origin' }));
-		// Un CBZ est normalement un ZIP lisible par le navigateur. S'il contient
-		// autre chose (un RAR déguisé, par exemple), on retombe sur les planches
-		// extraites par le serveur : le livre reste lisible hors connexion. Un
-		// EPUB est aussi un ZIP : ses chapitres et ressources seront lus depuis
-		// le fichier brut par le service worker.
-		const decodable = book.format !== 'cbz' || (await isDecodableCbz(cache, url));
+		// Un CBZ et un paquet CBR sont des ZIP lus par le lecteur local. Si le
+		// fichier n'est pas un ZIP de planches lisible (un CBZ contenant un RAR,
+		// par exemple), on retombe sur les planches extraites par le serveur.
+		// Un EPUB ou un PDF n'a pas besoin de cette vérification.
+		const checkArchive = plan.kind === 'bundle' || book.format === 'cbz';
+		const decodable = !checkArchive || (await hasComicPages(cache, url));
 		if (decodable) {
 			bytes += length;
 			urls.add(url);
@@ -354,8 +354,8 @@ async function fill(cache: Cache, book: BookInfo, urls: Set<string>): Promise<Of
 	};
 }
 
-/** Le fichier brut est-il un ZIP dont le lecteur local sait extraire les pages ? */
-async function isDecodableCbz(cache: Cache, url: string): Promise<boolean> {
+/** Le fichier rangé est-il un ZIP dont le lecteur local sait extraire les pages ? */
+async function hasComicPages(cache: Cache, url: string): Promise<boolean> {
 	try {
 		const stored = await cache.match(url);
 		if (!stored) return false;
