@@ -664,6 +664,7 @@
 	"users.sessions.revokeAllTitle": "Chiudere tutte le sessioni?",
 	"users.sessions.revokeAllBody": "Tutte le sessioni di questo account verranno chiuse: la persona dovrà accedere di nuovo.",
 	"users.sessions.revokeAllSelf": "Tutte le altre sessioni di questo account verranno chiuse; questa resta aperta.",
+	"users.version": "Versione {version}",
 	"auth.error.cannot_close_current": "Per chiudere la tua sessione, usa «Esci».",
 	"nav.offline": "Offline",
 	"card.download": "Scarica per l’uso offline",

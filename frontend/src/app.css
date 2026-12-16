@@ -3300,6 +3300,14 @@ code {
 	border-radius: var(--radius);
 }
 
+.app-version {
+	display: none;
+	margin: 14px 4px 0;
+	font-size: 12.5px;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+
 .table-pad {
 	padding: 18px 20px;
 }
@@ -4892,6 +4900,11 @@ a.link-more {
 }
 
 @media (max-width: 1024px) {
+	/* La version de l'application n'est utile que dans la PWA mobile. */
+	.app-version {
+		display: block;
+	}
+
 	/* Une seule colonne : plus de barre latérale à gauche, un bandeau en haut
 	   (marque + langue) et les onglets en bas, comme une application. */
 	.shell {

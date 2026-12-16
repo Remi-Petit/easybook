@@ -664,6 +664,7 @@
 	"users.sessions.revokeAllTitle": "Close all sessions?",
 	"users.sessions.revokeAllBody": "All sessions of this account will be closed: the person will have to sign in again.",
 	"users.sessions.revokeAllSelf": "All other sessions of this account will be closed; this one stays open.",
+	"users.version": "Version {version}",
 	"auth.error.cannot_close_current": "To close your own session, use “Sign out”.",
 	"nav.offline": "Offline",
 	"card.download": "Download for offline",

@@ -664,6 +664,7 @@
 	"users.sessions.revokeAllTitle": "Terminar todas as sessões?",
 	"users.sessions.revokeAllBody": "Todas as sessões desta conta serão terminadas: a pessoa terá de iniciar sessão novamente.",
 	"users.sessions.revokeAllSelf": "Todas as outras sessões desta conta serão terminadas; esta continua aberta.",
+	"users.version": "Versão {version}",
 	"auth.error.cannot_close_current": "Para terminar a sua própria sessão, use «Terminar sessão».",
 	"nav.offline": "Sem ligação",
 	"card.download": "Transferir para usar offline",

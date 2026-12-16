@@ -44,6 +44,7 @@
 	const me = $derived(data.session.user?.id ?? '');
 	const oidc = $derived(data.session.oidc);
 
+	const version = __APP_VERSION__;
 	let users = $state<User[]>([]);
 	let loaded = $state(false);
 	let selectedId = $state<string | null>(null);
@@ -698,6 +699,8 @@
 			<TablePager {table} storageKey={PAGE_SIZE_KEY} />
 		{/if}
 	</section>
+
+	<p class="app-version">{t('users.version', { version })}</p>
 </div>
 
 <dialog
