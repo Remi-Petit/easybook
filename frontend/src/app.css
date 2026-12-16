@@ -1904,7 +1904,9 @@ code {
 .epub-frame {
 	display: block;
 	width: 100%;
+	max-width: 44rem;
 	height: 100%;
+	margin: 0 auto;
 	border: 0;
 	color-scheme: light;
 	background: #fff;
